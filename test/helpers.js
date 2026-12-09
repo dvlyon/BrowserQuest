@@ -21,12 +21,9 @@ function getFreePort() {
     });
 }
 
-/**
- * Starts the real game server as a child process, on a free port, with its own
- * configuration file. Resolves once GET /status answers.
- */
-export async function startServer(overrides = {}) {
-    const port = await getFreePort();
+/** Spawns the real game server as a child process, with its own configuration file. */
+async function spawnServer(overrides) {
+    const port = overrides.port ?? await getFreePort();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'browserquest-test-'));
     const configPath = path.join(dir, 'config.json');
     const config = {
@@ -49,22 +46,31 @@ export async function startServer(overrides = {}) {
     child.stdout.on('data', (chunk) => { output += chunk; });
     child.stderr.on('data', (chunk) => { output += chunk; });
 
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+
+    return { child, config, dir, exited, port, output: () => output };
+}
+
+/**
+ * Starts the game server on a free port. Resolves once GET /status answers.
+ */
+export async function startServer(overrides = {}) {
+    const { child, config, dir, exited, port, output } = await spawnServer(overrides);
     const server = {
         port,
         config,
         httpUrl: `http://127.0.0.1:${port}`,
         wsUrl: `ws://127.0.0.1:${port}`,
-        output: () => output,
+        output,
         async status() {
             const response = await fetch(`${server.httpUrl}/status`);
             return response.json();
         },
         async stop() {
             if(child.exitCode === null) {
-                const exited = new Promise((resolve) => child.once('exit', resolve));
                 child.kill();
-                await exited;
             }
+            await exited;
             fs.rmSync(dir, { recursive: true, force: true });
         }
     };
@@ -73,7 +79,7 @@ export async function startServer(overrides = {}) {
     for(;;) {
         if(child.exitCode !== null) {
             await server.stop();
-            throw new Error(`Server exited during startup:\n${output}`);
+            throw new Error(`Server exited during startup:\n${output()}`);
         }
         try {
             await server.status();
@@ -81,12 +87,29 @@ export async function startServer(overrides = {}) {
         } catch(e) {
             if(Date.now() > deadline) {
                 await server.stop();
-                throw new Error(`Server did not start in time:\n${output}`);
+                throw new Error(`Server did not start in time:\n${output()}`);
             }
             await new Promise((resolve) => setTimeout(resolve, 50));
         }
     }
     return server;
+}
+
+/**
+ * Starts a game server which is expected to give up, and resolves with its exit
+ * code and output.
+ */
+export async function runServerToExit(overrides = {}, timeout = DEFAULT_TIMEOUT) {
+    const { child, dir, exited, output } = await spawnServer(overrides);
+    const timer = setTimeout(() => child.kill(), timeout);
+
+    try {
+        const code = await exited;
+        return { code, output: output() };
+    } finally {
+        clearTimeout(timer);
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 }
 
 /**

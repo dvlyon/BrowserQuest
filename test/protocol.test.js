@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import Types from '../shared/js/gametypes.js';
-import { Client, eventually, startServer } from './helpers.js';
+import { Client, eventually, runServerToExit, startServer } from './helpers.js';
 
 const M = Types.Messages;
 const E = Types.Entities;
@@ -117,6 +117,13 @@ describe('game server protocol', () => {
             assert.ok(!list.slice(1).includes(player.id), 'list should not contain the player itself');
         });
 
+        test('every player gets a distinct id', async () => {
+            const players = await Promise.all(Array.from({ length: 40 }, (_, i) => join(`player${i}`)));
+            const ids = new Set(players.map((player) => player.id));
+
+            assert.equal(ids.size, players.length);
+        });
+
         test('/status counts connected players and forgets them when they leave', async () => {
             const player = await join();
             await join();
@@ -217,6 +224,43 @@ describe('game server protocol', () => {
             }, "Bob to see the new position of Alice");
         });
 
+        test('a player is announced to another one only when entering their surroundings', async () => {
+            // Walkable tiles of the bundled map, with their zone group (28x12 tiles each).
+            const bobTile = [41, 209];    // group 1-17
+            const west = [15, 210];       // group 0-17, next to Bob's
+            const southEast = [69, 221];  // group 2-18, also next to Bob's
+            const far = [14, 235];        // group 0-19, out of Bob's surroundings
+            const alice = await join('alice');
+            const bob = await join('bob');
+            const isAliceSpawn = (m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === alice.id;
+            // Like the real client, send ZONE after a move: that is when the server
+            // updates which zone group a player belongs to.
+            const moveTo = async (player, [x, y]) => {
+                player.send([M.MOVE, x, y]);
+                player.send([M.ZONE]);
+                const position = await whereIs(player, player.id);
+                assert.deepEqual([position.x, position.y], [x, y]);
+            };
+            const aliceMovesTo = (tile) => moveTo(alice, tile);
+
+            await moveTo(bob, bobTile);
+
+            // Entering Bob's surroundings from elsewhere: Bob is told about Alice.
+            await aliceMovesTo(far);
+            bob.discard(isAliceSpawn);
+            await aliceMovesTo(west);
+            const spawn = await bob.next(isAliceSpawn, 'spawn of Alice');
+            assert.deepEqual(spawn.slice(3, 5), west);
+
+            // Moving between two groups which both surround Bob: he already knows
+            // Alice, so he gets her move but no second announcement.
+            await aliceMovesTo(southEast);
+            assert.deepEqual(await bob.next((m) => Array.isArray(m) && m[0] === M.MOVE && m[1] === alice.id
+                                                   && m[2] === southEast[0], 'move of Alice'),
+                             [M.MOVE, alice.id, ...southEast]);
+            await assert.rejects(bob.next(isAliceSpawn, 'a second spawn of Alice', 300), /Timed out/);
+        });
+
         test('CHAT is echoed to the zone, sanitised and truncated', async () => {
             const player = await join();
 
@@ -257,6 +301,23 @@ describe('game server protocol', () => {
             const health = await player.nextOfType(M.HEALTH);
             assert.ok(health[1] <= player.hitPoints);
         });
+    });
+});
+
+describe('server startup', () => {
+    test('exits with an error when its port is already in use', async () => {
+        const server = await startServer();
+
+        try {
+            const second = await runServerToExit({ port: server.port });
+
+            assert.equal(second.code, 1);
+            assert.match(second.output, /Could not listen on port/);
+            // The first server is unaffected.
+            assert.deepEqual(await server.status(), [0, 0]);
+        } finally {
+            await server.stop();
+        }
     });
 });
 
