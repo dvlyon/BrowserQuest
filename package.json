@@ -12,13 +12,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "export-maps": "node tools/maps/export.js",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p client",
     "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@types/jquery": "^4.0.1",
     "@types/node": "^22.20.7",
     "@types/ws": "^8.18.2",
     "fast-xml-parser": "^5.2.0",
