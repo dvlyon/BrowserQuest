@@ -1,7 +1,7 @@
 BrowserQuest server documentation
 =================================
 
-The game server runs on Node.js 22 or later as ES modules. Its only runtime dependencies are `ws` and `underscore`, installed with `npm install` from the project root.
+The game server runs on Node.js 22.15 or later as ES modules. Its only runtime dependencies are `ws` and `underscore`, installed with `npm install` from the project root.
 
 
 Running

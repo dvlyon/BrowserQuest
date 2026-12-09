@@ -7,7 +7,7 @@ BrowserQuest is a HTML5/JavaScript multiplayer game experiment.
 Quick start
 -----------
 
-Requires Node.js 22 or later.
+Requires Node.js 22.15 or later.
 
     npm install
     npm run server   # game server on port 8000
