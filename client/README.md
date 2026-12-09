@@ -1,7 +1,9 @@
 BrowserQuest client documentation
 =================================
 
-The client is built with [Vite](https://vite.dev). All commands are run from the project root after `npm install`.
+The client is written in TypeScript (`client/src`) and built with [Vite](https://vite.dev). All commands are run from the project root after `npm install`.
+
+Vite strips the types without checking them, so a type error does not stop the dev server or the build. `npm run typecheck` checks the client against `client/tsconfig.json` (and the server against the root `tsconfig.json`); CI runs it on every pull request.
 
 
 Development
