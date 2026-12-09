@@ -1,0 +1,204 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+
+export const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const DEFAULT_TIMEOUT = 5000;
+
+function getFreePort() {
+    return new Promise((resolve, reject) => {
+        const probe = net.createServer();
+        probe.once('error', reject);
+        probe.listen(0, '127.0.0.1', () => {
+            const { port } = probe.address();
+            probe.close(() => resolve(port));
+        });
+    });
+}
+
+/**
+ * Starts the real game server as a child process, on a free port, with its own
+ * configuration file. Resolves once GET /status answers.
+ */
+export async function startServer(overrides = {}) {
+    const port = await getFreePort();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'browserquest-test-'));
+    const configPath = path.join(dir, 'config.json');
+    const config = {
+        port,
+        debug_level: 'error',
+        nb_players_per_world: 200,
+        nb_worlds: 2,
+        map_filepath: './server/maps/world_server.json',
+        metrics_enabled: false,
+        ...overrides
+    };
+
+    fs.writeFileSync(configPath, JSON.stringify(config));
+
+    const child = spawn(process.execPath, ['server/js/main.js', configPath], {
+        cwd: rootDir,
+        stdio: ['ignore', 'pipe', 'pipe']
+    });
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+
+    const server = {
+        port,
+        config,
+        httpUrl: `http://127.0.0.1:${port}`,
+        wsUrl: `ws://127.0.0.1:${port}`,
+        output: () => output,
+        async status() {
+            const response = await fetch(`${server.httpUrl}/status`);
+            return response.json();
+        },
+        async stop() {
+            if(child.exitCode === null) {
+                const exited = new Promise((resolve) => child.once('exit', resolve));
+                child.kill();
+                await exited;
+            }
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    };
+
+    const deadline = Date.now() + 15000;
+    for(;;) {
+        if(child.exitCode !== null) {
+            await server.stop();
+            throw new Error(`Server exited during startup:\n${output}`);
+        }
+        try {
+            await server.status();
+            break;
+        } catch(e) {
+            if(Date.now() > deadline) {
+                await server.stop();
+                throw new Error(`Server did not start in time:\n${output}`);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+    }
+    return server;
+}
+
+/**
+ * A test client speaking the game's wire protocol.
+ *
+ * Frames are text. "go" and "timeout" are raw strings; everything else is a JSON
+ * array, either one message or a batch (an array of messages). Batches are
+ * flattened so that tests only ever see individual messages.
+ */
+export class Client {
+    constructor(url) {
+        this.socket = new WebSocket(url);
+        this.messages = [];
+        this.waiters = [];
+        this.closed = new Promise((resolve) => this.socket.once('close', resolve));
+        this.socket.on('error', () => {});
+        this.socket.on('message', (data) => {
+            const text = data.toString();
+            let parsed;
+
+            try {
+                parsed = JSON.parse(text);
+            } catch(e) {
+                parsed = text;
+            }
+            if(Array.isArray(parsed) && Array.isArray(parsed[0])) {
+                parsed.forEach((message) => this._push(message));
+            } else {
+                this._push(parsed);
+            }
+        });
+    }
+
+    _push(message) {
+        const index = this.waiters.findIndex((waiter) => waiter.predicate(message));
+
+        if(index === -1) {
+            this.messages.push(message);
+        } else {
+            const [waiter] = this.waiters.splice(index, 1);
+            clearTimeout(waiter.timer);
+            waiter.resolve(message);
+        }
+    }
+
+    /** Resolves with the first message (already received or yet to come) matching the predicate. */
+    next(predicate, description = 'a message', timeout = DEFAULT_TIMEOUT) {
+        const index = this.messages.findIndex(predicate);
+
+        if(index !== -1) {
+            return Promise.resolve(this.messages.splice(index, 1)[0]);
+        }
+        return new Promise((resolve, reject) => {
+            const waiter = { predicate, resolve };
+            waiter.timer = setTimeout(() => {
+                this.waiters.splice(this.waiters.indexOf(waiter), 1);
+                reject(new Error(`Timed out waiting for ${description}`));
+            }, timeout);
+            this.waiters.push(waiter);
+        });
+    }
+
+    /** Forgets the already received messages matching the predicate. */
+    discard(predicate) {
+        this.messages = this.messages.filter((message) => !predicate(message));
+    }
+
+    /** Resolves with the next game message of the given type. */
+    nextOfType(type, timeout) {
+        return this.next((m) => Array.isArray(m) && m[0] === type, `message type ${type}`, timeout);
+    }
+
+    send(message) {
+        this.socket.send(JSON.stringify(message));
+    }
+
+    sendRaw(text) {
+        this.socket.send(text);
+    }
+
+    /** Resolves when the server closes the connection, rejects if it does not. */
+    waitForClose(timeout = DEFAULT_TIMEOUT) {
+        return Promise.race([
+            this.closed,
+            new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error('Connection was not closed')), timeout);
+                this.closed.then(() => clearTimeout(timer));
+            })
+        ]);
+    }
+
+    async close() {
+        this.waiters.forEach((waiter) => clearTimeout(waiter.timer));
+        this.waiters = [];
+        if(this.socket.readyState !== WebSocket.CLOSED) {
+            this.socket.close();
+            await this.closed;
+        }
+    }
+}
+
+/** Polls until the condition holds. */
+export async function eventually(condition, description = 'condition', timeout = DEFAULT_TIMEOUT) {
+    const deadline = Date.now() + timeout;
+
+    for(;;) {
+        if(await condition()) {
+            return;
+        }
+        if(Date.now() > deadline) {
+            throw new Error(`Timed out waiting for ${description}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+}

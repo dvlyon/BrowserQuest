@@ -13,7 +13,7 @@ Requires Node.js 22.15 or later.
     npm run server   # game server on port 8000
     npm run dev      # client on http://localhost:5173/
 
-Other commands: `npm run build` (production client in `client-build/`) and `npm run export-maps` (regenerate the map files from the Tiled source).
+Other commands: `npm test` (protocol tests against a real server on a free port), `npm run build` (production client in `client-build/`) and `npm run export-maps` (regenerate the map files from the Tiled source).
 
 
 Documentation
