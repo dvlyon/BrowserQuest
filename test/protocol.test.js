@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import { after, afterEach, before, describe, test } from 'node:test';
+import Types from '../shared/js/gametypes.js';
+import { Client, eventually, startServer } from './helpers.js';
+
+const M = Types.Messages;
+const E = Types.Entities;
+
+// The first roaming area of the map spawns rats. Mob ids are built as
+// '1' + areaId + kind + index, so its first rat is always entity 1020.
+const FIRST_RAT_ID = 1020;
+
+describe('game server protocol', () => {
+    let server;
+    let clients = [];
+
+    before(async () => {
+        server = await startServer();
+    });
+
+    after(async () => {
+        await server.stop();
+    });
+
+    afterEach(async () => {
+        await Promise.all(clients.map((client) => client.close()));
+        clients = [];
+        await eventually(async () => (await server.status()).every((count) => count === 0),
+                         'all players to leave');
+    });
+
+    function connect() {
+        const client = new Client(server.wsUrl);
+        clients.push(client);
+        return client;
+    }
+
+    /** Connects and completes the go / HELLO / WELCOME handshake. */
+    async function join(name = 'tester', armor = E.CLOTHARMOR, weapon = E.SWORD1) {
+        const client = connect();
+
+        await client.next((m) => m === 'go', '"go"');
+        client.send([M.HELLO, name, armor, weapon]);
+
+        const [, id, welcomedName, x, y, hitPoints] = await client.nextOfType(M.WELCOME);
+        return Object.assign(client, { id, name: welcomedName, x, y, hitPoints });
+    }
+
+    /** Asks the server where an entity is, as seen by the given client. */
+    async function whereIs(client, id) {
+        client.send([M.WHO, id]);
+        const spawn = await client.next((m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === id,
+                                        `spawn of ${id}`);
+        return { kind: spawn[2], x: spawn[3], y: spawn[4], spawn };
+    }
+
+    describe('HTTP', () => {
+        test('GET /status lists the player count of every world', async () => {
+            assert.deepEqual(await server.status(), [0, 0]);
+        });
+
+        test('other paths answer 404', async () => {
+            const response = await fetch(`${server.httpUrl}/nope`);
+            assert.equal(response.status, 404);
+        });
+    });
+
+    describe('handshake', () => {
+        test('server sends "go", then answers HELLO with WELCOME', async () => {
+            const player = await join('alice');
+
+            assert.equal(typeof player.id, 'number');
+            assert.equal(player.name, 'alice');
+            assert.equal(player.hitPoints, 80); // cloth armor
+            assert.ok(server.config.nb_worlds > 0);
+            assert.ok(Number.isInteger(player.x) && Number.isInteger(player.y));
+        });
+
+        test('player starts inside one of the map starting areas', async () => {
+            const player = await join();
+
+            // Starting checkpoints of the bundled map all lie in this rectangle.
+            assert.ok(player.x >= 13 && player.x <= 73, `x = ${player.x}`);
+            assert.ok(player.y >= 208 && player.y <= 237, `y = ${player.y}`);
+        });
+
+        test('hit points depend on the armor', async () => {
+            const player = await join('tank', E.GOLDENARMOR, E.SWORD1);
+            assert.ok(player.hitPoints > 80);
+        });
+
+        test('name is stripped of markup and truncated to 15 characters', async () => {
+            const tagged = await join('<b>bob</b>');
+            assert.equal(tagged.name, 'bob');
+
+            const long = await join('abcdefghijklmnopqrstuvwxyz');
+            assert.equal(long.name, 'abcdefghijklmno');
+        });
+
+        test('an empty name gets a default', async () => {
+            const player = await join('<script>alert(1)</script>');
+            assert.equal(player.name, 'lorem ipsum');
+        });
+
+        test('player receives the population and the list of nearby entities', async () => {
+            const player = await join();
+
+            const population = await player.nextOfType(M.POPULATION);
+            assert.equal(population[1], 1);
+
+            const list = await player.nextOfType(M.LIST);
+            assert.ok(list.length > 1, 'entity list should not be empty');
+            assert.ok(!list.slice(1).includes(player.id), 'list should not contain the player itself');
+        });
+
+        test('/status counts connected players and forgets them when they leave', async () => {
+            const player = await join();
+            await join();
+            assert.deepEqual(await server.status(), [2, 0]);
+
+            await player.close();
+            await eventually(async () => (await server.status())[0] === 1, 'player count to drop');
+        });
+    });
+
+    describe('rejected input', () => {
+        test('a first message other than HELLO closes the connection', async () => {
+            const client = connect();
+            await client.next((m) => m === 'go');
+            client.send([M.MOVE, 1, 1]);
+            await client.waitForClose();
+        });
+
+        test('a second HELLO closes the connection', async () => {
+            const player = await join();
+            player.send([M.HELLO, 'again', E.CLOTHARMOR, E.SWORD1]);
+            await player.waitForClose();
+        });
+
+        test('invalid JSON closes the connection', async () => {
+            const client = connect();
+            await client.next((m) => m === 'go');
+            client.sendRaw('{not json');
+            await client.waitForClose();
+        });
+
+        test('JSON which is not an array closes the connection', async () => {
+            const client = connect();
+            await client.next((m) => m === 'go');
+            client.sendRaw('{"hello": 1}');
+            await client.waitForClose();
+        });
+
+        test('a message with the wrong parameters closes the connection', async () => {
+            const wrongCount = await join();
+            wrongCount.send([M.MOVE, 1]);
+            await wrongCount.waitForClose();
+
+            const wrongType = await join();
+            wrongType.send([M.MOVE, '1', '2']);
+            await wrongType.waitForClose();
+        });
+
+        test('an unknown message type closes the connection', async () => {
+            const player = await join();
+            player.send([999]);
+            await player.waitForClose();
+        });
+    });
+
+    describe('gameplay', () => {
+        test('WHO answers with the spawn state of the requested entities', async () => {
+            const alice = await join('alice');
+            const bob = await join('bob');
+
+            const { kind, x, y, spawn } = await whereIs(bob, alice.id);
+            assert.equal(kind, E.WARRIOR);
+            assert.deepEqual([x, y], [alice.x, alice.y]);
+            assert.equal(spawn[5], 'alice');
+            assert.equal(spawn[7], E.CLOTHARMOR);
+            assert.equal(spawn[8], E.SWORD1);
+        });
+
+        test('MOVE updates the position, and is ignored when out of bounds', async () => {
+            const alice = await join('alice');
+            const bob = await join('bob');
+            const neighbours = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            let moved = false;
+
+            alice.send([M.MOVE, -5, -5]);
+            alice.send([M.MOVE, 100000, 100000]);
+            let position = await whereIs(bob, alice.id);
+            assert.deepEqual([position.x, position.y], [alice.x, alice.y]);
+
+            // At least one tile next to a starting position is walkable.
+            for(const [dx, dy] of neighbours) {
+                alice.send([M.MOVE, alice.x + dx, alice.y + dy]);
+                position = await whereIs(bob, alice.id);
+                if(position.x === alice.x + dx && position.y === alice.y + dy) {
+                    moved = true;
+                    break;
+                }
+            }
+            assert.ok(moved, 'player should have moved to a neighbouring tile');
+        });
+
+        test('CHAT is echoed to the zone, sanitised and truncated', async () => {
+            const player = await join();
+
+            player.send([M.CHAT, 'hello <i>world</i> & co']);
+            assert.deepEqual(await player.nextOfType(M.CHAT), [M.CHAT, player.id, 'hello world &amp; co']);
+
+            player.send([M.CHAT, 'x'.repeat(100)]);
+            assert.equal((await player.nextOfType(M.CHAT))[2].length, 60);
+        });
+
+        test('hitting a mob reports damage, then the kill', async () => {
+            const player = await join();
+            const rat = await whereIs(player, FIRST_RAT_ID);
+            let killed = false;
+
+            assert.equal(rat.kind, E.RAT);
+
+            player.send([M.ATTACK, FIRST_RAT_ID]);
+            for(let i = 0; i < 20 && !killed; i += 1) {
+                player.send([M.HIT, FIRST_RAT_ID]);
+
+                const damage = await player.nextOfType(M.DAMAGE);
+                assert.equal(damage[1], FIRST_RAT_ID);
+                assert.ok(damage[2] > 0);
+
+                killed = await player.nextOfType(M.KILL, 200).then(
+                    (kill) => { assert.equal(kill[1], E.RAT); return true; },
+                    () => false
+                );
+            }
+            assert.ok(killed, 'rat should die within 20 hits');
+        });
+
+        test('being hurt by a mob reports the remaining health', async () => {
+            const player = await join();
+
+            player.send([M.HURT, FIRST_RAT_ID + 1]);
+            const health = await player.nextOfType(M.HEALTH);
+            assert.ok(health[1] <= player.hitPoints);
+        });
+    });
+});
+
+describe('server capacity', () => {
+    test('connections are refused once every world is full', async () => {
+        const server = await startServer({ nb_worlds: 1, nb_players_per_world: 1 });
+        const first = new Client(server.wsUrl);
+        let second;
+
+        try {
+            await first.next((m) => m === 'go');
+            first.send([M.HELLO, 'first', E.CLOTHARMOR, E.SWORD1]);
+            await first.nextOfType(M.WELCOME);
+
+            // A world only counts players who completed the handshake.
+            second = new Client(server.wsUrl);
+            await second.waitForClose();
+            assert.deepEqual(await server.status(), [1]);
+        } finally {
+            await first.close();
+            if(second) {
+                await second.close();
+            }
+            await server.stop();
+        }
+    });
+});

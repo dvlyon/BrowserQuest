@@ -11,7 +11,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "export-maps": "node tools/maps/export.js"
+    "export-maps": "node tools/maps/export.js",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "underscore": "^1.13.7",
