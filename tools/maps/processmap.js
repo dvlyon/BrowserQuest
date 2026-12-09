@@ -5,7 +5,7 @@
 // the game depends on the exact output.
 
 import _ from 'underscore';
-import Types from '../../shared/js/gametypes.js';
+import Types from '../../shared/src/gametypes.ts';
 
 var log = {
     info: function(message) { console.log(message); },

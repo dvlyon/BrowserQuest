@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { before, describe, test } from 'node:test';
-import GameMap from '../server/js/map.js';
+import GameMap from '../server/src/map.ts';
 import { rootDir } from './helpers.js';
 
 describe('server map', () => {

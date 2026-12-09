@@ -1,7 +1,7 @@
 
 import Class from './lib/class.js';
 import log from './lib/log.js';
-import Types from '../../shared/js/gametypes.js';
+import Types from '../../shared/src/gametypes.ts';
 
 var Entity = Class.extend({
     init: function(id, kind) {

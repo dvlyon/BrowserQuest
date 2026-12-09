@@ -38,7 +38,7 @@ async function spawnServer(overrides) {
 
     fs.writeFileSync(configPath, JSON.stringify(config));
 
-    const child = spawn(process.execPath, ['server/js/main.js', configPath], {
+    const child = spawn(process.execPath, ['server/src/main.ts', configPath], {
         cwd: rootDir,
         stdio: ['ignore', 'pipe', 'pipe']
     });

@@ -1,7 +1,7 @@
 
 import _ from 'underscore';
 import log from './lib/log.js';
-import Types from '../../shared/js/gametypes.js';
+import Types from '../../shared/src/gametypes.ts';
 import Entity from './entity.js';
 import Transition from './transition.js';
 import Timer from './timer.js';

@@ -1,8 +1,14 @@
+import { getArmorRank, getKindAsString, getWeaponRank, isMob } from "../../shared/src/gametypes.ts";
 
-import log from "./log.js";
-import Types from "../../shared/js/gametypes.js";
+export interface MobProperties {
+    /** Chance, in percent, of dropping each kind of item (by kind name). */
+    drops: Record<string, number>;
+    hp: number;
+    armor: number;
+    weapon: number;
+}
 
-var Properties = {
+const mobs: Record<string, MobProperties> = {
     rat: {
         drops: {
             flask: 40,
@@ -153,32 +159,39 @@ var Properties = {
     }
 };
 
-Properties.getArmorLevel = function(kind) {
-    try {
-        if(Types.isMob(kind)) {
-            return Properties[Types.getKindAsString(kind)].armor;
-        } else {
-            return Types.getArmorRank(kind) + 1;
-        }
-    } catch(e) {
-        log.error("No level found for armor: "+Types.getKindAsString(kind));
+/** Properties of a kind of mob. Throws when the kind is not a mob. */
+export function getMobProperties(kind: number): MobProperties {
+    const name = getKindAsString(kind);
+    const properties = name === undefined ? undefined : mobs[name];
+
+    if(!properties) {
+        throw new Error("No properties for entity kind: " + kind + " (" + name + ")");
     }
-};
+    return properties;
+}
 
-Properties.getWeaponLevel = function(kind) {
-    try {
-        if(Types.isMob(kind)) {
-            return Properties[Types.getKindAsString(kind)].weapon;
-        } else {
-            return Types.getWeaponRank(kind) + 1;
-        }
-    } catch(e) {
-        log.error("No level found for weapon: "+Types.getKindAsString(kind));
+/**
+ * Armor level of a mob, or of a kind of armor worn by a player.
+ * Kinds which are not ranked armors (the firefox costume, for instance) are level 0.
+ */
+export function getArmorLevel(kind: number): number {
+    if(isMob(kind)) {
+        return getMobProperties(kind).armor;
     }
-};
+    return getArmorRank(kind) + 1;
+}
 
-Properties.getHitPoints = function(kind) {
-    return Properties[Types.getKindAsString(kind)].hp;
-};
+/**
+ * Weapon level of a mob, or of a kind of weapon wielded by a player.
+ * Kinds which are not ranked weapons are level 0.
+ */
+export function getWeaponLevel(kind: number): number {
+    if(isMob(kind)) {
+        return getMobProperties(kind).weapon;
+    }
+    return getWeaponRank(kind) + 1;
+}
 
-export default Properties;
+export function getHitPoints(kind: number): number {
+    return getMobProperties(kind).hp;
+}

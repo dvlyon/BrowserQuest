@@ -1,7 +1,7 @@
 
 import _ from 'underscore';
 import log from './lib/log.js';
-import Types from '../../shared/js/gametypes.js';
+import Types from '../../shared/src/gametypes.ts';
 import Mobs from './mobs.js';
 import Items from './items.js';
 import NPCs from './npcs.js';
