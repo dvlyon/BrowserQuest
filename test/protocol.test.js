@@ -189,19 +189,25 @@ describe('game server protocol', () => {
 
             alice.send([M.MOVE, -5, -5]);
             alice.send([M.MOVE, 100000, 100000]);
-            let position = await whereIs(bob, alice.id);
+            // Alice asks about herself: on one connection the server handles her
+            // MOVE before her WHO, which is not guaranteed across two connections.
+            let position = await whereIs(alice, alice.id);
             assert.deepEqual([position.x, position.y], [alice.x, alice.y]);
 
             // At least one tile next to a starting position is walkable.
             for(const [dx, dy] of neighbours) {
                 alice.send([M.MOVE, alice.x + dx, alice.y + dy]);
-                position = await whereIs(bob, alice.id);
+                position = await whereIs(alice, alice.id);
                 if(position.x === alice.x + dx && position.y === alice.y + dy) {
                     moved = true;
                     break;
                 }
             }
             assert.ok(moved, 'player should have moved to a neighbouring tile');
+
+            // The move is settled by now, so another player sees the same position.
+            const seenByBob = await whereIs(bob, alice.id);
+            assert.deepEqual([seenByBob.x, seenByBob.y], [position.x, position.y]);
         });
 
         test('CHAT is echoed to the zone, sanitised and truncated', async () => {
