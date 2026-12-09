@@ -16,7 +16,7 @@ export const Messages = {
     AGGRO: 6,
     ATTACK: 7,
     HIT: 8,
-    HURT: 9,
+    // 9 was HURT, by which a client reported a mob's hit: the server times the hits now.
     HEALTH: 10,
     CHAT: 11,
     LOOT: 12,

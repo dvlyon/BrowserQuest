@@ -44,4 +44,33 @@ describe('server map', () => {
         }
         assert.ok(connections > 0, 'the map should have doors');
     });
+
+    describe('route to the side of a tile', () => {
+        const hub = { x: 41, y: 222 };
+
+        before(() => map.generateCollisionGrid());
+
+        test('ends above, below, left or right of the tile, on the closest side', () => {
+            assert.deepEqual(map.findRouteNextTo(hub, 45, 222, 150), { x: 44, y: 222, steps: 3 });
+            // The door of a house: walls on both sides, so the only way in is from below.
+            assert.deepEqual(map.findRouteNextTo({ x: 50, y: 206 }, 51, 205, 150), { x: 51, y: 206, steps: 1 });
+        });
+
+        test('takes no step when already beside the tile', () => {
+            assert.deepEqual(map.findRouteNextTo({ x: 44, y: 222 }, 45, 222, 150), { x: 44, y: 222, steps: 0 });
+        });
+
+        test('counts the steps around obstacles, not the straight distance', () => {
+            const route = map.findRouteNextTo(hub, 58, 207, 150);
+
+            assert.deepEqual(route, { x: 59, y: 207, steps: 57 });
+            assert.ok(route.steps > Math.abs(route.x - hub.x) + Math.abs(route.y - hub.y));
+        });
+
+        test('is undefined when the tile cannot be walked to, or is too far', () => {
+            // Inside a house, which only a door leads to.
+            assert.equal(map.findRouteNextTo(hub, 154, 143, 150), undefined);
+            assert.equal(map.findRouteNextTo(hub, 58, 207, 56), undefined);
+        });
+    });
 });

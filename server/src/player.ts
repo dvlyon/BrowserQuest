@@ -59,6 +59,8 @@ export default class Player extends Character {
     lastCheckpoint: Checkpoint | null = null;
     private disconnectTimeout: NodeJS.Timeout | undefined;
     private firepotionTimeout: NodeJS.Timeout | null = null;
+    /** Mobs cannot hurt the player while a firepotion lasts. */
+    isInvincible = false;
     /** Where the player is walking, to check what it asks for against where it can be. */
     private readonly travel = new Travel();
     private lastHitAt = -Infinity;
@@ -100,9 +102,7 @@ export default class Player extends Character {
         });
 
         this.connection.onClose(() => {
-            if(this.firepotionTimeout) {
-                clearTimeout(this.firepotionTimeout);
-            }
+            this.stopFirepotion();
             clearTimeout(this.disconnectTimeout);
             this.exit_callback?.();
         });
@@ -239,22 +239,6 @@ export default class Player extends Character {
                 }
                 break;
             }
-            case M.HURT: {
-                const mob = this.server.getEntityById(message[1]);
-
-                if(mob instanceof Mob && this.hitPoints > 0) {
-                    this.hitPoints -= Formulas.dmg(mob.weaponLevel, this.armorLevel);
-                    this.server.handleHurtEntity(this);
-
-                    if(this.hitPoints <= 0) {
-                        this.isDead = true;
-                        if(this.firepotionTimeout) {
-                            clearTimeout(this.firepotionTimeout);
-                        }
-                    }
-                }
-                break;
-            }
             case M.LOOT: {
                 const item = this.server.getEntityById(message[1]);
 
@@ -335,6 +319,29 @@ export default class Player extends Character {
         }
     }
 
+    /** Takes a hit from a mob. */
+    receiveDamage(points: number): void {
+        this.hitPoints -= points;
+
+        if(this.hitPoints <= 0) {
+            this.isDead = true;
+            this.stopFirepotion();
+        }
+    }
+
+    /** Whether the player can be standing where the server has it, rather than still walking there. */
+    hasArrived(): boolean {
+        return this.travel.hasArrived(performance.now());
+    }
+
+    private stopFirepotion(): void {
+        if(this.firepotionTimeout) {
+            clearTimeout(this.firepotionTimeout);
+            this.firepotionTimeout = null;
+        }
+        this.isInvincible = false;
+    }
+
     /** Takes an item off the ground and applies its effect. */
     private loot(item: Entity): void {
         const kind = item.kind;
@@ -345,9 +352,11 @@ export default class Player extends Character {
         if(kind === Entities.FIREPOTION) {
             this.updateHitPoints();
             this.broadcast(this.equip(Entities.FIREFOX));
+            this.stopFirepotion();
+            this.isInvincible = true;
             this.firepotionTimeout = setTimeout(() => {
                 this.broadcast(this.equip(this.armor)); // return to normal after 15 sec
-                this.firepotionTimeout = null;
+                this.stopFirepotion();
             }, 15000);
             this.send(new Messages.HitPoints(this.maxHitPoints).serialize());
         } else if(isHealingItem(kind)) {

@@ -10,6 +10,7 @@ import Npc from "./npc.ts";
 import Player from "./player.ts";
 import * as Messages from "./message.ts";
 import { getMobProperties } from "./properties.ts";
+import * as Formulas from "./formulas.ts";
 import { random } from "./utils.ts";
 import { Entities, getKindAsString, getKindFromString, isItem, isMob, isNpc } from "../../shared/src/gametypes.ts";
 import type { ServerMessage } from "../../shared/src/protocol.ts";
@@ -32,6 +33,14 @@ interface Group {
 }
 
 // ======= GAME SERVER ========
+
+/** Longest walk a mob takes to get to its target, in steps. Mobs give up 50 tiles from home. */
+const MOB_CHASE_STEPS = 150;
+
+/** Whether two entities stand side by side: mobs do not hit diagonally. */
+function isBeside(a: Entity, b: Entity): boolean {
+    return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
+}
 
 export default class World {
     readonly id: string;
@@ -94,14 +103,12 @@ export default class World {
                 const target = mob.target === null ? undefined : this.getEntityById(mob.target);
 
                 if(target) {
-                    const pos = this.findPositionNextTo(mob, target);
-
-                    if(mob.distanceToSpawningPoint(pos.x, pos.y) > 50) {
+                    if(mob.distanceToSpawningPoint(target.x, target.y) > 50) {
                         mob.clearTarget();
                         mob.forgetEveryone();
                         player.removeAttacker(mob);
                     } else {
-                        this.moveEntity(mob, pos.x, pos.y);
+                        this.moveMobNextTo(mob, target);
                     }
                 }
             });
@@ -142,9 +149,46 @@ export default class World {
             const target = this.getEntityById(attacker.target);
 
             if(target) {
-                const pos = this.findPositionNextTo(attacker, target);
+                this.moveMobNextTo(attacker, target);
+            }
+        }
+    }
 
-                this.moveEntity(attacker, pos.x, pos.y);
+    /**
+     * Puts a mob beside its target, on the closest side it can walk to. Its
+     * clients see it walk there, so it only hits once it had the time to. A mob
+     * which has no way to its target stays where it is, and cannot hit.
+     */
+    private moveMobNextTo(mob: Mob, target: Entity): void {
+        const route = this.map.findRouteNextTo(mob, target.x, target.y, MOB_CHASE_STEPS);
+
+        if(route && route.steps > 0) {
+            mob.delayAttackByWalk(route.steps, performance.now());
+            this.moveEntity(mob, route.x, route.y);
+        }
+    }
+
+    /**
+     * Lets every mob which stands next to its target hit it. Mobs hit on the
+     * server's clock: what a client says or keeps quiet about changes nothing.
+     */
+    private handleMobAttacks(): void {
+        const now = performance.now();
+
+        for(const id in this.mobs) {
+            const mob = this.mobs[id]!;
+
+            if(!mob.canAttack(now)) {
+                continue;
+            }
+            const target = this.entities[mob.target!];
+
+            // A player on its way somewhere is not hit: its attackers are still chasing it.
+            if(target instanceof Player && !target.isDead && !target.isInvincible && target.hasArrived()
+            && isBeside(mob, target)) {
+                mob.restAfterAttack(now);
+                target.receiveDamage(Formulas.dmg(mob.weaponLevel, target.armorLevel));
+                this.handleHurtEntity(target);
             }
         }
     }
@@ -204,6 +248,7 @@ export default class World {
         let updateCount = 0;
 
         setInterval(() => {
+            this.handleMobAttacks();
             this.processGroups();
             this.processQueues();
 

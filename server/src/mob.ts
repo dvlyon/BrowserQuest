@@ -2,6 +2,7 @@ import Character from "./character.ts";
 import * as Messages from "./message.ts";
 import * as Properties from "./properties.ts";
 import { distanceTo } from "./utils.ts";
+import { getMobTiming } from "../../shared/src/mobtimings.ts";
 // Types only: the area modules depend on this one at run time.
 import type Area from "./area.ts";
 import type Item from "./item.ts";
@@ -20,6 +21,12 @@ export default class Mob extends Character {
     isDead = false;
     /** The area the mob lives in, if any. */
     area: Area | null = null;
+    /** Time to walk one tile, in ms. */
+    readonly moveSpeed: number;
+    /** Time between two hits, in ms. */
+    readonly attackRate: number;
+    /** When the mob can next hit its target, as a performance.now() time. */
+    private nextAttackAt = 0;
     private returnTimeout: NodeJS.Timeout | null = null;
     private respawn_callback: (() => void) | null = null;
     private move_callback: ((mob: Mob) => void) | null = null;
@@ -32,6 +39,24 @@ export default class Mob extends Character {
         this.spawningY = y;
         this.armorLevel = Properties.getArmorLevel(this.kind);
         this.weaponLevel = Properties.getWeaponLevel(this.kind);
+
+        const timing = getMobTiming(this.kind);
+        this.moveSpeed = timing.moveSpeed;
+        this.attackRate = timing.attackRate;
+    }
+
+    canAttack(now: number): boolean {
+        return !this.isDead && this.target !== null && now >= this.nextAttackAt;
+    }
+
+    /** The mob just hit: it waits before hitting again. */
+    restAfterAttack(now: number): void {
+        this.nextAttackAt = now + this.attackRate;
+    }
+
+    /** The mob has to walk `steps` tiles before it can hit. */
+    delayAttackByWalk(steps: number, now: number): void {
+        this.nextAttackAt = Math.max(this.nextAttackAt, now + steps * this.moveSpeed);
     }
 
     override destroy(): void {
