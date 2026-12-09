@@ -244,7 +244,7 @@ export default class Renderer {
     }
 
     drawOccupiedCells(): void {
-        const positions = this.game.entityGrid;
+        const positions = this.game.grids.entityGrid;
     
         if(positions) {
             for(let i=0; i < positions.length; i += 1) {
@@ -258,7 +258,7 @@ export default class Renderer {
     }
 
     drawPathingCells(): void {
-        const grid = this.game.pathingGrid;
+        const grid = this.game.grids.pathingGrid;
     
         if(grid && this.game.debugPathing) {
             for(let y=0; y < grid.length; y += 1) {
@@ -272,8 +272,8 @@ export default class Renderer {
     }
 
     drawSelectedCell(): void {
-        const sprite = this.game.cursors["target"],
-            anim = this.game.targetAnimation,
+        const sprite = this.game.spriteLoader.cursors["target"],
+            anim = this.game.spriteLoader.targetAnimation,
             os = this.upscaledRendering ? 1 : this.scale,
             ds = this.upscaledRendering ? this.scale : 1;
     
@@ -318,14 +318,14 @@ export default class Renderer {
     }
 
     drawCursor(): void {
-        const mx = this.game.mouse.x,
-            my = this.game.mouse.y,
+        const mx = this.game.input.mouse.x,
+            my = this.game.input.mouse.y,
             s = this.scale,
             os = this.upscaledRendering ? 1 : this.scale;
     
         this.context.save();
-        if(this.game.currentCursor && this.game.currentCursor.isLoaded) {
-            this.context.drawImage(this.game.currentCursor.image, 0, 0, 14 * os, 14 * os, mx, my, 14*s, 14*s);
+        if(this.game.input.currentCursor && this.game.input.currentCursor.isLoaded) {
+            this.context.drawImage(this.game.input.currentCursor.image, 0, 0, 14 * os, 14 * os, mx, my, 14*s, 14*s);
         }
         this.context.restore();
     }
@@ -378,7 +378,7 @@ export default class Renderer {
 
     drawEntity(entity: Entity): void {
         const sprite = entity.sprite,
-            shadow = this.game.shadows["small"],
+            shadow = this.game.spriteLoader.shadows["small"],
             anim = entity.currentAnimation,
             os = this.upscaledRendering ? 1 : this.scale,
             ds = this.upscaledRendering ? this.scale : 1;
@@ -430,8 +430,8 @@ export default class Renderer {
                 this.context.drawImage(sprite.image, x, y, w, h, ox, oy, dw, dh);
 
                 if(entity instanceof Item && entity.kind !== Types.Entities.CAKE) {
-                    const sparks = this.game.sprites["sparks"],
-                        anim = this.game.sparksAnimation,
+                    const sparks = this.game.spriteLoader.sprites["sparks"],
+                        anim = this.game.spriteLoader.sparksAnimation,
                         frame = anim.currentFrame,
                         sx = sparks.width * frame.index * os,
                         sy = sparks.height * anim.row * os,
@@ -447,7 +447,7 @@ export default class Renderer {
         
             if(entity instanceof Character && !entity.isDead && entity.hasWeapon()) {
                 // Only players have a weapon.
-                const weapon = this.game.sprites[(entity as Player).getWeaponName()!];
+                const weapon = this.game.spriteLoader.sprites[(entity as Player).getWeaponName()!];
     
                 if(weapon) {
                     const weaponAnimData = weapon.animationData[anim.name],
@@ -538,7 +538,7 @@ export default class Renderer {
         let spr: Sprite | SpriteVariant | null | undefined;
             
         if(entity instanceof Player && entity.hasWeapon()) {
-            const weapon = this.game.sprites[entity.getWeaponName()!];
+            const weapon = this.game.spriteLoader.sprites[entity.getWeaponName()!];
             spr = weapon;
         } else {
             spr = entity.sprite;
@@ -729,14 +729,14 @@ export default class Renderer {
             h = sprite.height * os,
 	        y = row * h,
 	        // weapon
-	        weapon = this.game.sprites[this.game.player!.getWeaponName()!],
+	        weapon = this.game.spriteLoader.sprites[this.game.player!.getWeaponName()!],
 	        ww = weapon.width * os,
 	        wh = weapon.height * os,
 	        wy = wh * row,
 	        offsetX = (weapon.offsetX - sprite.offsetX) * os,
 	        offsetY = (weapon.offsetY - sprite.offsetY) * os,
 	        // shadow
-	        shadow = this.game.shadows["small"],
+	        shadow = this.game.spriteLoader.shadows["small"],
 	        sw = shadow.width * os,
 	        sh = shadow.height * os,
 	        ox = -sprite.offsetX * os,

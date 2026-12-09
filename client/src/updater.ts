@@ -67,7 +67,7 @@ export default class Updater {
     }
 
     updateTransitions(): void {
-        const z = this.game.currentZoning;
+        const z = this.game.zoning.currentZoning;
 
         this.game.forEachEntity((entity: Entity) => {
             // Only characters move.
@@ -89,12 +89,12 @@ export default class Updater {
     updateZoning(): void {
         const g = this.game,
             c = g.camera,
-            z = g.currentZoning,
+            z = g.zoning.currentZoning,
             ts = 16,
             speed = 500;
 
         if(z && z.inProgress === false) {
-            const orientation = this.game.zoningOrientation;
+            const orientation = this.game.zoning.zoningOrientation;
             let startValue = 0,
                 endValue = 0,
                 offset = 0,
@@ -214,12 +214,12 @@ export default class Updater {
             }
         });
 
-        const sparks = this.game.sparksAnimation;
+        const sparks = this.game.spriteLoader.sparksAnimation;
         if(sparks) {
             sparks.update(t);
         }
 
-        const target = this.game.targetAnimation;
+        const target = this.game.spriteLoader.targetAnimation;
         if(target) {
             target.update(t);
         }
