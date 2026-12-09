@@ -143,7 +143,7 @@ class App {
             scale = this.game.renderer.getScaleFactor(),
             width = this.game.renderer.getWidth(),
             height = this.game.renderer.getHeight(),
-            mouse = this.game.mouse;
+            mouse = this.game.input.mouse;
 
         mouse.x = event.pageX - gamePos.left - (this.isMobile ? 0 : 5 * scale);
     	mouse.y = event.pageY - gamePos.top - (this.isMobile ? 0 : 7 * scale);
