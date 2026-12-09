@@ -8,12 +8,6 @@ export interface GridPositioned {
     gridY: number;
 }
 
-/** Anything which has a position on the map, in (unscaled) pixels. */
-export interface PixelPositioned {
-    x: number;
-    y: number;
-}
-
 export default class Camera {
     renderer: Renderer;
     /** Position of the top left corner, in (unscaled) pixels. */
@@ -62,14 +56,6 @@ export default class Camera {
 
         this.x = this.gridX * 16;
         this.y = this.gridY * 16;
-    }
-
-    lookAt(entity: PixelPositioned): void {
-        const r = this.renderer,
-            x = Math.round( entity.x - (Math.floor(this.gridW / 2) * r.tilesize) ),
-            y = Math.round( entity.y - (Math.floor(this.gridH / 2) * r.tilesize) );
-
-        this.setPosition(x, y);
     }
 
     forEachVisiblePosition(callback: (x: number, y: number) => void, extra?: number): void {

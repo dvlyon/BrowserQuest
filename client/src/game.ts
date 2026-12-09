@@ -217,10 +217,6 @@ class Game {
         this.spriteLoader.setSpriteScale(scale);
     }
 
-    focusPlayer(): void {
-        this.renderer.camera.lookAt(this.player!);
-    }
-
     addEntity(entity: Entity): void {
         if(this.entities[entity.id] === undefined) {
             this.entities[entity.id] = entity;
@@ -638,8 +634,7 @@ class Game {
      */
     findPath(character: Character, x: number, y: number, ignoreList?: IgnorableEntity[]): Path {
         const grid = this.grids.pathingGrid!,
-            pathfinder = this.pathfinder,
-            isPlayer = (character === this.player);
+            pathfinder = this.pathfinder;
         let path: Path = [];
     
         if(this.map.isColliding(x, y)) {
@@ -941,7 +936,6 @@ class Game {
     resize(): void {
         const x = this.camera.x,
             y = this.camera.y,
-            currentScale = this.renderer.scale,
             newScale = this.renderer.getScaleFactor();
 
             this.renderer.rescale(newScale);

@@ -16,8 +16,7 @@ const outDir = resolve(repoRoot, 'client-build');
 const runtimeAssets = [
     { dir: 'img' },
     { dir: 'audio' },
-    // world_client.js was only used by the old importScripts() map worker
-    { dir: 'maps', filter: (src) => !src.endsWith('.js') }
+    { dir: 'maps' }
 ];
 
 function copyRuntimeAssets() {
@@ -25,10 +24,10 @@ function copyRuntimeAssets() {
         name: 'browserquest:copy-runtime-assets',
         apply: 'build',
         closeBundle() {
-            for (const { dir, filter } of runtimeAssets) {
+            for (const { dir } of runtimeAssets) {
                 cpSync(resolve(clientDir, dir), resolve(outDir, dir), {
                     recursive: true,
-                    filter: (src) => !src.endsWith('.DS_Store') && (!filter || filter(src))
+                    filter: (src) => !src.endsWith('.DS_Store')
                 });
             }
         }

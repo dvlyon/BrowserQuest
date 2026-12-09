@@ -4,8 +4,21 @@
 // The logic below is the original 2012 exporter's, kept as is on purpose:
 // the game depends on the exact output.
 
-import _ from 'underscore';
 import Types from '../../shared/src/gametypes.ts';
+
+// The XML parser gives an array for repeated elements and a bare object for a
+// single one: each() walks the elements of an array, and the property values
+// of anything else.
+function each(collection, callback) {
+    if(collection == null) {
+        return;
+    }
+    if(Array.isArray(collection)) {
+        collection.forEach(function(value) { callback(value); });
+    } else {
+        Object.keys(collection).forEach(function(key) { callback(collection[key]); });
+    }
+}
 
 var log = {
     info: function(message) { console.log(message); },
@@ -85,7 +98,7 @@ export default function processMap(json, options) {
     }
     
     if(Tiled.tileset instanceof Array) {
-        _.each(Tiled.tileset, function(tileset) {
+        each(Tiled.tileset, function(tileset) {
             if(tileset.name === "tilesheet") {
                 log.info("Processing terrain properties...");
                 tileProperties = tileset.tile;
@@ -104,7 +117,7 @@ export default function processMap(json, options) {
             else if(tileset.name === "Mobs" && mode === "server") {
                 log.info("Processing static entity properties...");
                 mobsFirstgid = tileset.firstgid;
-                _.each(tileset.tile, function(p) {
+                each(tileset.tile, function(p) {
                     var property = p.properties.property,
                         id = p.id + 1;
 
@@ -139,7 +152,7 @@ export default function processMap(json, options) {
     }
 
     // Object layers
-    _.each(Tiled.objectgroup, function(objectlayer) {
+    each(Tiled.objectgroup, function(objectlayer) {
         if(objectlayer.name === "roaming" && mode === "server") {
             log.info("Processing roaming areas...");
             var areas = objectlayer.object;
@@ -161,16 +174,16 @@ export default function processMap(json, options) {
         }
         else if(objectlayer.name === "chestareas" && mode === "server") {
             log.info("Processing chest areas...");
-            _.each(objectlayer.object, function(area) {
+            each(objectlayer.object, function(area) {
                 var chestArea = {
                     x: area.x / map.tilesize,
                     y: area.y / map.tilesize,
                     w: area.width / map.tilesize,
                     h: area.height / map.tilesize
                 };
-                _.each(area.properties.property, function(prop) {
+                each(area.properties.property, function(prop) {
                     if(prop.name === 'items') {
-                        chestArea['i'] = _.map(prop.value.split(','), function(name) { 
+                        chestArea['i'] = prop.value.split(',').map(function(name) { 
                             return Types.getKindFromString(name);
                         });
                     } else {
@@ -182,12 +195,12 @@ export default function processMap(json, options) {
         }
         else if(objectlayer.name === "chests" && mode === "server") {
             log.info("Processing static chests...");
-            _.each(objectlayer.object, function(chest) {
+            each(objectlayer.object, function(chest) {
                 var items = chest.properties.property.value;
                 var newChest = {
                     x: chest.x / map.tilesize,
                     y: chest.y / map.tilesize,
-                    i: _.map(items.split(','), function(name) {
+                    i: items.split(',').map(function(name) {
                         return Types.getKindFromString(name);
                     })
                 };
@@ -196,7 +209,7 @@ export default function processMap(json, options) {
         }
         else if(objectlayer.name === "music" && mode === "client") {
             log.info("Processing music areas...");
-            _.each(objectlayer.object, function(music) {
+            each(objectlayer.object, function(music) {
                 var musicArea = {
                     x: music.x / map.tilesize,
                     y: music.y / map.tilesize,
@@ -210,7 +223,7 @@ export default function processMap(json, options) {
         else if(objectlayer.name === "checkpoints") {
             log.info("Processing check points...");
             var count = 0;
-            _.each(objectlayer.object, function(checkpoint) {
+            each(objectlayer.object, function(checkpoint) {
                 var cp = {
                     id: ++count,
                     x: checkpoint.x / map.tilesize,

@@ -26,7 +26,7 @@ const USAGE = `Usage: node tools/maps/export.js [client|server|all] [options]
 
   client|server|all    which map file(s) to export (default: all)
   --src <tmx>          Tiled map to export (default: tools/maps/tmx/map.tmx)
-  --out-client <dir>   where world_client.json/.js are written (default: client/maps)
+  --out-client <dir>   where world_client.json is written (default: client/maps)
   --out-server <dir>   where world_server.json is written (default: server/maps)
   -h, --help           show this help`;
 
@@ -188,10 +188,7 @@ export function exportMaps({ mode = 'all', src = DEFAULTS.src, outClient = DEFAU
     if (mode === 'client' || mode === 'all') {
         const jsonMap = JSON.stringify(processMap(json, { mode: 'client' }));
 
-        // map in a .json file for ajax loading
         save(path.join(outClient, 'world_client.json'), jsonMap);
-        // map in a .js file for web worker loading
-        save(path.join(outClient, 'world_client.js'), 'var mapData = ' + jsonMap);
     }
     if (mode === 'server' || mode === 'all') {
         const jsonMap = JSON.stringify(processMap(json, { mode: 'server' }));
