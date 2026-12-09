@@ -459,6 +459,25 @@ describe('game server protocol', () => {
             assert.deepEqual([position.x, position.y], TILES.southEast);
         });
 
+        test('covering ground faster than walking with quick one-tile moves', async () => {
+            const player = await join();
+            const [x, y] = TILES.hub;
+
+            await walkTo(player, TILES.hub);
+            await arrive(player);
+
+            // Twenty tiles in 1.2 s, when walking them takes 2.4 s.
+            for(let i = 1; i <= 20; i += 1) {
+                player.send([M.MOVE, x + i, y]);
+                await sleep(60);
+            }
+            // A screen further than the last tile: out of reach of where the player can be.
+            player.send([M.MOVE, x + 20 + 34, y]);
+
+            const position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], [x + 20, y]);
+        });
+
         test('WHO about an entity out of the surroundings', async () => {
             const alice = await join('alice');
             const bob = await join('bob');

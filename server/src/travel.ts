@@ -53,13 +53,15 @@ export default class Travel {
         this.duration = steps(this.from, this.to) * STEP_MS;
     }
 
-    /** Where the player is estimated to be. */
+    /** Where the player is estimated to be, which can be between two tiles. */
     estimate(now: number): Position {
         const progress = this.duration === 0 ? 1 : Math.min(1, (now - this.startedAt) / this.duration);
 
+        // Not rounded to a tile: a walk starting from a rounded position would
+        // get up to half a tile for free, which adds up over a chain of short walks.
         return {
-            x: Math.round(this.from.x + (this.to.x - this.from.x) * progress),
-            y: Math.round(this.from.y + (this.to.y - this.from.y) * progress)
+            x: this.from.x + (this.to.x - this.from.x) * progress,
+            y: this.from.y + (this.to.y - this.from.y) * progress
         };
     }
 
