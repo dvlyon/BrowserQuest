@@ -243,7 +243,7 @@ var initGame = function() {
         app.initHealthBar();
 	
         $('#nameinput').val('');
-		$('#chatbox').attr('value', '');
+		$('#chatinput').val('');
 		
     	if(game.renderer.mobile || game.renderer.tablet) {
             $('#foreground').bind('touchstart', function(event) {
@@ -382,9 +382,11 @@ var initGame = function() {
                 }
                 if(key === 27) { // ESC
                     app.hideWindows();
-                    Object.values(game.player!.attackers).forEach(function(attacker: Character) {
-                        attacker.stop();
-                    });
+                    if(game.player) {
+                        Object.values(game.player.attackers).forEach(function(attacker: Character) {
+                            attacker.stop();
+                        });
+                    }
                     return false;
                 }
                 if(key === 65) { // a

@@ -10,9 +10,6 @@ import type { TransitionUpdate, TransitionStop } from './transition.ts';
 export default class Updater {
     game: Game;
     playerAggroTimer: Timer;
-    /** Only ever set by updateEntityFading(). */
-    isFading?: boolean;
-
     constructor(game: Game) {
         this.game = game;
         this.playerAggroTimer = new Timer(1000);
@@ -58,7 +55,7 @@ export default class Updater {
                 dt = t - entity.startFadingTime!;
 
             if(dt > duration) {
-                this.isFading = false;
+                entity.isFading = false;
                 entity.fadingAlpha = 1;
             } else {
                 entity.fadingAlpha = dt / duration;

@@ -23,9 +23,9 @@ export default class Player extends Character {
 
     // modes
     isLootMoving: boolean;
-    isSwitchingWeapon: boolean;
-    switchingWeapon?: boolean;
-    isSwitchingArmor?: boolean;
+    /** The blinking of a weapon or armor switch in progress. */
+    weaponSwitch?: ReturnType<typeof setInterval>;
+    armorSwitch?: ReturnType<typeof setInterval>;
     invincible?: boolean;
     invincibleTimeout?: ReturnType<typeof setTimeout>;
     /** Set by the game as the player moves around. */
@@ -50,7 +50,6 @@ export default class Player extends Character {
 
         // modes
         this.isLootMoving = false;
-        this.isSwitchingWeapon = true;
     }
 
     loot(item: Item | null | undefined): void {
@@ -73,7 +72,8 @@ export default class Player extends Character {
                 msg = "You are wielding a better weapon";
             }
 
-            if(rank && currentRank) {
+            // Ranks start at 0; items other than weapons and armors have none.
+            if(rank !== undefined && currentRank !== undefined) {
                 if(rank === currentRank) {
                     throw new Exceptions.LootException("You already have this "+item.type);
                 } else if(rank <= currentRank) {
@@ -131,8 +131,7 @@ export default class Player extends Character {
 
     switchWeapon(newWeaponName: string): void {
         let count = 14,
-            value = false,
-            blanking: ReturnType<typeof setInterval> | undefined;
+            value = false;
         const self = this;
 
         const toggle = function() {
@@ -141,12 +140,10 @@ export default class Player extends Character {
         };
 
         if(newWeaponName !== this.getWeaponName()) {
-            if(this.isSwitchingWeapon) {
-                clearInterval(blanking);
-            }
+            // A switch still in progress would keep toggling the old weapon.
+            clearInterval(this.weaponSwitch);
 
-            this.switchingWeapon = true;
-            blanking = setInterval(function() {
+            const blanking = this.weaponSwitch = setInterval(function() {
                 if(toggle()) {
                     self.setWeaponName(newWeaponName);
                 } else {
@@ -156,7 +153,6 @@ export default class Player extends Character {
                 count -= 1;
                 if(count === 1) {
                     clearInterval(blanking);
-                    self.switchingWeapon = false;
 
                     if(self.switch_callback) {
                         self.switch_callback();
@@ -168,8 +164,7 @@ export default class Player extends Character {
 
     switchArmor(newArmorSprite: Sprite): void {
         let count = 14,
-            value = false,
-            blanking: ReturnType<typeof setInterval> | undefined;
+            value = false;
         const self = this;
 
         const toggle = function() {
@@ -178,20 +173,16 @@ export default class Player extends Character {
         };
 
         if(newArmorSprite && newArmorSprite.id !== this.getSpriteName()) {
-            if(this.isSwitchingArmor) {
-                clearInterval(blanking);
-            }
+            clearInterval(this.armorSwitch);
 
-            this.isSwitchingArmor = true;
             self.setSprite(newArmorSprite);
             self.setSpriteName(newArmorSprite.id);
-            blanking = setInterval(function() {
+            const blanking = this.armorSwitch = setInterval(function() {
                 self.setVisible(toggle());
 
                 count -= 1;
                 if(count === 1) {
                     clearInterval(blanking);
-                    self.isSwitchingArmor = false;
 
                     if(self.switch_callback) {
                         self.switch_callback();
@@ -217,8 +208,8 @@ export default class Player extends Character {
         const self = this;
 
         if(!this.invincible) {
-            // Assumes the player is showing its plain armor sprite at this point.
-            this.currentArmorSprite = this.getSprite() as Sprite | null;
+            // Not getSprite(): that is the hurt variant while the player flashes.
+            this.currentArmorSprite = this.normalSprite ?? null;
             this.invincible = true;
             this.invincible_callback!();
         } else {

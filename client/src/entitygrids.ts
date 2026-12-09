@@ -220,7 +220,7 @@ class EntityGrids {
                 const i = items[id];
                 if(Types.isExpendableItem(i.kind)) {
                     item = i;
-                };
+                }
             }
 
             // Else, get the first item of the stack

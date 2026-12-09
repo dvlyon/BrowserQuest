@@ -155,7 +155,7 @@ export default class Renderer {
     }
 
     initFPS(): void {
-        this.FPS = this.mobile ? 50 : 50;
+        this.FPS = 50;
     }
 
     initFont(): void {

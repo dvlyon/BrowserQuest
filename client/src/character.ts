@@ -101,6 +101,7 @@ export default class Character extends Entity {
     }
 
     override clean(): void {
+        super.clean();
         this.forEachAttacker(function(attacker) {
             attacker.disengage();
             attacker.idle();
@@ -514,7 +515,8 @@ export default class Character extends Entity {
      */
     removeTarget(): void {
         if(this.target) {
-            if(this.target instanceof Character) {
+            // The local player is never registered as an attacker of its target.
+            if(this.target instanceof Character && this.target.isAttackedBy(this)) {
                 this.target.removeAttacker(this);
             }
             this.target = null;
