@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
-import Types from '../shared/js/gametypes.js';
+import Types from '../shared/src/gametypes.ts';
 import { Client, eventually, runServerToExit, startServer } from './helpers.js';
 
 const M = Types.Messages;
@@ -20,6 +20,7 @@ describe('game server protocol', () => {
 
     after(async () => {
         await server.stop();
+        assert.doesNotMatch(server.output(), /uncaughtException/, 'the server should not have thrown');
     });
 
     afterEach(async () => {
@@ -172,6 +173,22 @@ describe('game server protocol', () => {
             await wrongType.waitForClose();
         });
 
+        test('a HELLO with equipment which is not an armor and a weapon closes the connection', async () => {
+            for(const [armor, weapon] of [[E.SWORD1, E.SWORD1], [E.CLOTHARMOR, E.RAT], [999, E.SWORD1]]) {
+                const client = connect();
+
+                await client.next((m) => m === 'go');
+                client.send([M.HELLO, 'cheater', armor, weapon]);
+                await client.waitForClose();
+            }
+        });
+
+        test('a message type sent as a string closes the connection', async () => {
+            const player = await join();
+            player.send([String(M.MOVE), player.x, player.y]);
+            await player.waitForClose();
+        });
+
         test('an unknown message type closes the connection', async () => {
             const player = await join();
             player.send([999]);
@@ -192,7 +209,7 @@ describe('game server protocol', () => {
             assert.equal(spawn[8], E.SWORD1);
         });
 
-        test('MOVE updates the position, and is ignored when out of bounds', async () => {
+        test('MOVE updates the position, and is ignored when out of bounds or between tiles', async () => {
             const alice = await join('alice');
             const bob = await join('bob');
             const neighbours = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -200,6 +217,7 @@ describe('game server protocol', () => {
 
             alice.send([M.MOVE, -5, -5]);
             alice.send([M.MOVE, 100000, 100000]);
+            alice.send([M.MOVE, alice.x + 0.5, alice.y]);
             // Alice asks about herself: on one connection the server handles her
             // MOVE before her WHO, which is not guaranteed across two connections.
             let position = await whereIs(alice, alice.id);
@@ -292,6 +310,45 @@ describe('game server protocol', () => {
                 );
             }
             assert.ok(killed, 'rat should die within 20 hits');
+        });
+
+        test('TELEPORT moves the player and sends the entities around the destination', async () => {
+            const player = await join();
+            const destination = [69, 221];
+
+            await player.nextOfType(M.LIST);
+            player.send([M.TELEPORT, ...destination]);
+
+            const list = await player.nextOfType(M.LIST);
+            assert.ok(list.length > 1);
+
+            const position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], destination);
+        });
+
+        test('a player hurt to death can enter the game again', async () => {
+            const player = await join();
+            let health = player.hitPoints;
+
+            for(let i = 0; i < 100 && health > 0; i += 1) {
+                player.send([M.HURT, FIRST_RAT_ID + 2]);
+                health = (await player.nextOfType(M.HEALTH))[1];
+            }
+            assert.ok(health <= 0, 'player should be dead');
+
+            // A dead player is no longer in the world...
+            const witness = await join('witness');
+            witness.send([M.WHO, player.id]);
+            await assert.rejects(witness.next((m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === player.id,
+                                              'spawn of the dead player', 200), /Timed out/);
+
+            // ...until it says HELLO again, on the same connection.
+            player.send([M.HELLO, 'phoenix', E.CLOTHARMOR, E.SWORD1]);
+            const welcome = await player.nextOfType(M.WELCOME);
+            assert.equal(welcome[1], player.id);
+            assert.equal(welcome[2], 'phoenix');
+            assert.equal(welcome[5], 80);
+            assert.deepEqual(await server.status(), [2, 0]);
         });
 
         test('being hurt by a mob reports the remaining health', async () => {

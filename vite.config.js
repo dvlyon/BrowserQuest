@@ -50,7 +50,7 @@ export default defineConfig({
         port: 5173,
         strictPort: true,
         fs: {
-            // client code imports ../shared/js/gametypes.js
+            // client code imports ../shared/src/gametypes.ts
             allow: [repoRoot]
         }
     },

@@ -1,7 +1,9 @@
 BrowserQuest server documentation
 =================================
 
-The game server runs on Node.js 22.15 or later as ES modules. Its only runtime dependencies are `ws` and `underscore`, installed with `npm install` from the project root.
+The game server is written in TypeScript and runs on Node.js 22.18 or later, which executes the `.ts` files directly by stripping their types: there is no build step. Its only runtime dependency is `ws`, installed with `npm install` from the project root.
+
+Node does not check the types when it runs the server. `npm run typecheck` does (strict mode, `tsconfig.json` at the project root), and CI runs it on every pull request. Because the sources are run as they are, only erasable TypeScript syntax is allowed: no enums, namespaces or constructor parameter properties, and relative imports spell out the `.ts` extension.
 
 
 Running
@@ -11,9 +13,9 @@ From the project root:
 
     npm run server
 
-This runs `node server/js/main.js`. A different config file can be passed as the first argument:
+This runs `node server/src/main.ts`. A different config file can be passed as the first argument:
 
-    node server/js/main.js path/to/config.json
+    node server/src/main.ts path/to/config.json
 
 
 Configuration
@@ -28,7 +30,7 @@ Note: the memcache-based metrics of the original server have been removed. `metr
 Protocol
 --------
 
-Clients connect with a standard WebSocket. The server sends the text frame `go`, the client answers with a HELLO message, and from then on every frame is a JSON array (a single message, or an array of messages when batched). Message types are defined in `shared/js/gametypes.js`.
+Clients connect with a standard WebSocket. The server sends the text frame `go`, the client answers with a HELLO message, and from then on every frame is a JSON array (a single message, or an array of messages when batched). Message types are defined in `shared/src/gametypes.ts`, and the shape of every message in `shared/src/protocol.ts`.
 
 
 Deployment

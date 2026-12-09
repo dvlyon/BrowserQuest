@@ -1,5 +1,5 @@
 
-import Types from '../../shared/js/gametypes.js';
+import Types from '../../shared/src/gametypes.ts';
 import Entity from './entity.js';
 
 var Item = Entity.extend({

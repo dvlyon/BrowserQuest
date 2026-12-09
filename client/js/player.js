@@ -1,6 +1,6 @@
 
 import log from './lib/log.js';
-import Types from '../../shared/js/gametypes.js';
+import Types from '../../shared/src/gametypes.ts';
 import Character from './character.js';
 import Exceptions from './exceptions.js';
 

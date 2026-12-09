@@ -1,5 +1,5 @@
 
-import Types from '../../shared/js/gametypes.js';
+import Types from '../../shared/src/gametypes.ts';
 import Mob from './mob.js';
 import Timer from './timer.js';
 
