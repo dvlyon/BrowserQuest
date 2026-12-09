@@ -233,12 +233,24 @@ export default class World {
         for(const id of ids) {
             const entity = this.getEntityById(id);
 
-            if(entity) {
+            if(entity && this.isInSurroundingsOf(player, entity)) {
                 this.pushToPlayer(player, new Messages.Spawn(entity));
             }
         }
 
         log.debug("Pushed "+ids.length+" new spawns to "+player.id);
+    }
+
+    /** Whether the entity is in the zone groups the player is told about: its own and those around it. */
+    private isInSurroundingsOf(player: Player, entity: Entity): boolean {
+        if(entity.id === player.id) {
+            return true;
+        }
+        if(!player.group || !entity.group) {
+            return false;
+        }
+        return this.map.getAdjacentGroupPositions(player.group)
+            .some((position) => position.x + '-' + position.y === entity.group);
     }
 
     pushToPlayer(player: Entity | undefined, message: Message): void {
@@ -595,7 +607,7 @@ export default class World {
         this.handleEntityGroupMembership(mob);
     }
 
-    private findPositionNextTo(entity: Entity, target: Entity): Position {
+    findPositionNextTo(entity: Entity, target: Entity): Position {
         for(;;) {
             const pos = entity.getPositionNextTo(target);
 

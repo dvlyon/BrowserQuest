@@ -10,6 +10,23 @@ const E = Types.Entities;
 // '1' + areaId + kind + index, so its first rat is always entity 1020.
 const FIRST_RAT_ID = 1020;
 
+// Walkable tiles of the bundled map, with their zone group (28x12 tiles each).
+// Players start in the village, anywhere between columns 13 and 72 and rows 208 and 236.
+const TILES = {
+    hub: [41, 222],        // group 1-18, within reach of every starting position
+    north: [41, 209],      // group 1-17
+    west: [15, 210],       // group 0-17, where the first rats roam
+    southWest: [14, 224],  // group 0-18
+    southEast: [69, 221],  // group 2-18
+    farSouth: [14, 235],   // group 0-19, out of the surroundings of group 1-17
+    sword: [34, 210],      // group 1-17, a sword lies here
+    door: [51, 205],       // group 1-17, a door to the tile below
+    indoors: [154, 143]    // where that door leads
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const isType = (type) => (m) => Array.isArray(m) && m[0] === type;
+
 describe('game server protocol', () => {
     let server;
     let clients = [];
@@ -44,7 +61,9 @@ describe('game server protocol', () => {
         client.send([M.HELLO, name, armor, weapon]);
 
         const [, id, welcomedName, x, y, hitPoints] = await client.nextOfType(M.WELCOME);
-        return Object.assign(client, { id, name: welcomedName, x, y, hitPoints });
+        // position and arrivalTime follow the player as walkTo() moves it.
+        return Object.assign(client, { id, name: welcomedName, x, y, hitPoints,
+                                       position: [x, y], arrivalTime: Date.now() });
     }
 
     /** Asks the server where an entity is, as seen by the given client. */
@@ -57,6 +76,36 @@ describe('game server protocol', () => {
         client.send([M.WHO, id]);
         const spawn = await client.next(isSpawn, `spawn of ${id}`);
         return { kind: spawn[2], x: spawn[3], y: spawn[4], spawn };
+    }
+
+    /**
+     * Walks through the given tiles. The server refuses a destination out of
+     * reach of where the player can be by now, so each MOVE is repeated until
+     * it is accepted, and tiles further than a screen away need a stop on the way.
+     */
+    async function walkTo(player, ...tiles) {
+        for(const [x, y] of tiles) {
+            await eventually(async () => {
+                player.send([M.MOVE, x, y]);
+                const position = await whereIs(player, player.id);
+                return position.x === x && position.y === y;
+            }, `the player to be allowed to walk to (${x}, ${y})`, 10000);
+
+            // A real client takes 120 ms per tile.
+            const steps = Math.abs(x - player.position[0]) + Math.abs(y - player.position[1]);
+            player.arrivalTime = Math.max(Date.now(), player.arrivalTime) + steps * 120;
+            player.position = [x, y];
+        }
+    }
+
+    /** Waits until a real client would be standing on the last tile it walked to. */
+    async function arrive(player) {
+        await sleep(Math.max(0, player.arrivalTime - Date.now()));
+    }
+
+    /** Resolves with true when no message of the type arrives in the given time. */
+    function nothingOfType(client, type, timeout = 300) {
+        return client.nextOfType(type, timeout).then(() => false, () => true);
     }
 
     describe('HTTP', () => {
@@ -201,9 +250,13 @@ describe('game server protocol', () => {
             const alice = await join('alice');
             const bob = await join('bob');
 
+            await walkTo(alice, TILES.hub);
+            await walkTo(bob, TILES.hub);
+            bob.send([M.ZONE]);
+
             const { kind, x, y, spawn } = await whereIs(bob, alice.id);
             assert.equal(kind, E.WARRIOR);
-            assert.deepEqual([x, y], [alice.x, alice.y]);
+            assert.deepEqual([x, y], TILES.hub);
             assert.equal(spawn[5], 'alice');
             assert.equal(spawn[7], E.CLOTHARMOR);
             assert.equal(spawn[8], E.SWORD1);
@@ -234,8 +287,10 @@ describe('game server protocol', () => {
             }
             assert.ok(moved, 'player should have moved to a neighbouring tile');
 
-            // Another player sees the same position. Retried, since an older spawn
-            // announcement of Alice may still be on its way to Bob.
+            // Another player nearby sees the same position. Retried, since an older
+            // spawn announcement of Alice may still be on its way to Bob.
+            await walkTo(bob, TILES.hub);
+            bob.send([M.ZONE]);
             await eventually(async () => {
                 const seenByBob = await whereIs(bob, alice.id);
                 return seenByBob.x === position.x && seenByBob.y === position.y;
@@ -243,39 +298,37 @@ describe('game server protocol', () => {
         });
 
         test('a player is announced to another one only when entering their surroundings', async () => {
-            // Walkable tiles of the bundled map, with their zone group (28x12 tiles each).
-            const bobTile = [41, 209];    // group 1-17
-            const west = [15, 210];       // group 0-17, next to Bob's
-            const southEast = [69, 221];  // group 2-18, also next to Bob's
-            const far = [14, 235];        // group 0-19, out of Bob's surroundings
             const alice = await join('alice');
             const bob = await join('bob');
             const isAliceSpawn = (m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === alice.id;
             // Like the real client, send ZONE after a move: that is when the server
             // updates which zone group a player belongs to.
-            const moveTo = async (player, [x, y]) => {
-                player.send([M.MOVE, x, y]);
+            const settle = async (player, tile) => {
                 player.send([M.ZONE]);
                 const position = await whereIs(player, player.id);
-                assert.deepEqual([position.x, position.y], [x, y]);
+                assert.deepEqual([position.x, position.y], tile);
             };
-            const aliceMovesTo = (tile) => moveTo(alice, tile);
 
-            await moveTo(bob, bobTile);
+            await walkTo(bob, TILES.hub, TILES.north);
+            await settle(bob, TILES.north);
 
             // Entering Bob's surroundings from elsewhere: Bob is told about Alice.
-            await aliceMovesTo(far);
+            await walkTo(alice, TILES.hub, TILES.farSouth);
+            await settle(alice, TILES.farSouth);
             bob.discard(isAliceSpawn);
-            await aliceMovesTo(west);
+            await walkTo(alice, TILES.southWest, TILES.west);
+            await settle(alice, TILES.west);
             const spawn = await bob.next(isAliceSpawn, 'spawn of Alice');
-            assert.deepEqual(spawn.slice(3, 5), west);
+            assert.deepEqual(spawn.slice(3, 5), TILES.west);
 
             // Moving between two groups which both surround Bob: he already knows
             // Alice, so he gets her move but no second announcement.
-            await aliceMovesTo(southEast);
+            bob.discard(isAliceSpawn);
+            await walkTo(alice, TILES.hub, TILES.southEast);
+            await settle(alice, TILES.southEast);
             assert.deepEqual(await bob.next((m) => Array.isArray(m) && m[0] === M.MOVE && m[1] === alice.id
-                                                   && m[2] === southEast[0], 'move of Alice'),
-                             [M.MOVE, alice.id, ...southEast]);
+                                                   && m[2] === TILES.southEast[0], 'move of Alice'),
+                             [M.MOVE, alice.id, ...TILES.southEast]);
             await assert.rejects(bob.next(isAliceSpawn, 'a second spawn of Alice', 300), /Timed out/);
         });
 
@@ -291,13 +344,15 @@ describe('game server protocol', () => {
 
         test('hitting a mob reports damage, then the kill', async () => {
             const player = await join();
-            const rat = await whereIs(player, FIRST_RAT_ID);
             let killed = false;
 
-            assert.equal(rat.kind, E.RAT);
+            await walkTo(player, TILES.hub, TILES.west);
+            player.send([M.ZONE]);
+            assert.equal((await whereIs(player, FIRST_RAT_ID)).kind, E.RAT);
 
             player.send([M.ATTACK, FIRST_RAT_ID]);
             for(let i = 0; i < 20 && !killed; i += 1) {
+                await sleep(650); // the server ignores hits less than 600 ms apart
                 player.send([M.HIT, FIRST_RAT_ID]);
 
                 const damage = await player.nextOfType(M.DAMAGE);
@@ -312,18 +367,19 @@ describe('game server protocol', () => {
             assert.ok(killed, 'rat should die within 20 hits');
         });
 
-        test('TELEPORT moves the player and sends the entities around the destination', async () => {
+        test('TELEPORT through a door moves the player and sends the entities around the destination', async () => {
             const player = await join();
-            const destination = [69, 221];
 
-            await player.nextOfType(M.LIST);
-            player.send([M.TELEPORT, ...destination]);
+            await walkTo(player, TILES.hub, TILES.north, TILES.door);
+            await arrive(player);
+            player.discard(isType(M.LIST));
+            player.send([M.TELEPORT, ...TILES.indoors]);
 
             const list = await player.nextOfType(M.LIST);
             assert.ok(list.length > 1);
 
             const position = await whereIs(player, player.id);
-            assert.deepEqual([position.x, position.y], destination);
+            assert.deepEqual([position.x, position.y], TILES.indoors);
         });
 
         test('a player hurt to death can enter the game again', async () => {
@@ -357,6 +413,138 @@ describe('game server protocol', () => {
             player.send([M.HURT, FIRST_RAT_ID + 1]);
             const health = await player.nextOfType(M.HEALTH);
             assert.ok(health[1] <= player.hitPoints);
+        });
+    });
+
+    describe('what the server refuses', () => {
+        test('MOVE further than a screen away', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub);
+            player.send([M.MOVE, TILES.hub[0] + 60, TILES.hub[1]]);
+            player.send([M.MOVE, ...TILES.indoors]);
+
+            const position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], TILES.hub);
+        });
+
+        test('crossing the map faster than walking', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub, TILES.west);
+            await arrive(player);
+
+            // Each hop is within reach of the previous one, but the second one is
+            // not within reach of where the player can be right after the first.
+            player.send([M.MOVE, ...TILES.hub]);
+            player.send([M.MOVE, ...TILES.southEast]);
+            let position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], TILES.hub);
+
+            // It is once the player had the time to walk part of the way.
+            await walkTo(player, TILES.southEast);
+            position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], TILES.southEast);
+        });
+
+        test('WHO about an entity out of the surroundings', async () => {
+            const alice = await join('alice');
+            const bob = await join('bob');
+            const isAliceSpawn = (m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === alice.id;
+
+            await walkTo(alice, TILES.hub, TILES.farSouth);
+            alice.send([M.ZONE]);
+            await walkTo(bob, TILES.hub, TILES.north);
+            bob.send([M.ZONE]);
+            await whereIs(bob, bob.id);
+
+            bob.discard(isAliceSpawn);
+            bob.send([M.WHO, alice.id]);
+            await assert.rejects(bob.next(isAliceSpawn, 'spawn of Alice', 300), /Timed out/);
+        });
+
+        test('hitting a mob which is far away', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub, TILES.southEast);
+            player.send([M.ATTACK, FIRST_RAT_ID]);
+            player.send([M.HIT, FIRST_RAT_ID]);
+            assert.ok(await nothingOfType(player, M.DAMAGE), 'the rat should not be damaged');
+        });
+
+        test('hitting faster than the attack rate', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub, TILES.west);
+            player.send([M.ATTACK, FIRST_RAT_ID + 1]);
+            for(let i = 0; i < 5; i += 1) {
+                player.send([M.HIT, FIRST_RAT_ID + 1]);
+            }
+            await player.nextOfType(M.DAMAGE);
+            assert.ok(await nothingOfType(player, M.DAMAGE), 'only the first hit should count');
+        });
+
+        test('looting an item from a distance, or before getting to it', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub, TILES.north);
+            await arrive(player);
+            player.send([M.ZONE]);
+
+            // Item ids are '9' + a counter: look for the sword lying on its tile.
+            player.send([M.WHO, ...Array.from({ length: 400 }, (_, n) => Number('9' + n))]);
+            const sword = await player.next((m) => Array.isArray(m) && m[0] === M.SPAWN && m[2] === E.SWORD2
+                                                   && m[3] === TILES.sword[0] && m[4] === TILES.sword[1], 'spawn of the sword');
+            const swordId = sword[1];
+
+            // From seven tiles away.
+            player.send([M.LOOT, swordId]);
+            // Walking there takes time: the item cannot be picked up at once.
+            player.send([M.LOOTMOVE, ...TILES.sword, swordId]);
+            player.send([M.LOOT, swordId]);
+            await whereIs(player, player.id);
+            assert.ok((await whereIs(player, swordId)).kind === E.SWORD2, 'the sword should still be there');
+
+            await sleep(7 * 120);
+            player.send([M.LOOT, swordId]);
+            player.send([M.WHO, player.id]);
+            const spawn = await player.next((m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === player.id
+                                                   && m[8] === E.SWORD2, 'the player holding the sword');
+            assert.equal(spawn[8], E.SWORD2);
+        });
+
+        test('TELEPORT to a tile which is not behind a door, or without standing on the door', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub, TILES.north);
+            player.send([M.TELEPORT, ...TILES.southEast]);
+            player.send([M.TELEPORT, ...TILES.indoors]);
+
+            let position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], TILES.north);
+
+            // Standing on the door, but the destination is not that door's.
+            await walkTo(player, TILES.door);
+            await arrive(player);
+            player.send([M.TELEPORT, ...TILES.southEast]);
+            position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], TILES.door);
+        });
+
+        test('CHECK of a checkpoint the player is nowhere near', async () => {
+            const player = await join();
+            let health = player.hitPoints;
+
+            // Checkpoint 11 is far north of the village, where no new player starts.
+            player.send([M.CHECK, 11]);
+            for(let i = 0; i < 100 && health > 0; i += 1) {
+                player.send([M.HURT, FIRST_RAT_ID + 2]);
+                health = (await player.nextOfType(M.HEALTH))[1];
+            }
+            player.send([M.HELLO, 'tester', E.CLOTHARMOR, E.SWORD1]);
+
+            const [, , , x, y] = await player.nextOfType(M.WELCOME);
+            assert.ok(x >= 13 && x <= 72 && y >= 208 && y <= 236, `(${x}, ${y}) should be in the village`);
         });
     });
 });
