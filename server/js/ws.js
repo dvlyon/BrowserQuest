@@ -4,7 +4,6 @@ import _ from 'underscore';
 import { WebSocketServer } from 'ws';
 import cls from "./lib/class.js";
 import log from "./log.js";
-import Utils from './utils.js';
 
 var WS = {};
 
@@ -124,6 +123,12 @@ WS.WebsocketServer = Server.extend({
             response.end();
         });
         this._httpServer.on('error', function(e) {
+            if(!self._httpServer.listening) {
+                // The port could not be bound (already in use, not permitted...):
+                // there is nothing this process can do without it.
+                log.error("Could not listen on port "+port+": " + e.message);
+                process.exit(1);
+            }
             self._handleError("HTTP server error: " + e.message);
         });
         this._httpServer.listen(port, function() {
@@ -158,7 +163,10 @@ WS.WebsocketServer = Server.extend({
     },
 
     _createId: function() {
-        return '5' + Utils.random(99) + '' + (this._counter++);
+        // Entity ids are numbers whose first digit tells the kind of entity apart
+        // (1 and 7: mobs, 8: npcs, 9: items). Players, which use their connection id, get 5.
+        // A plain counter keeps them unique for the lifetime of the server.
+        return '5' + (this._counter++);
     },
 
     _handleError: function(message) {

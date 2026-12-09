@@ -228,7 +228,7 @@ export default function processMap(json, options) {
 
     // Layers
     if(Tiled.layer instanceof Array) {
-        for(var i=Tiled.layer.length - 1; i > 0; i -= 1) {
+        for(var i=Tiled.layer.length - 1; i >= 0; i -= 1) {
             processLayer(Tiled.layer[i]);
         }
     } else {
