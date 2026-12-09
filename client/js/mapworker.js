@@ -1,11 +1,24 @@
 
-importScripts('../maps/world_client.js', 'lib/underscore.min.js');
+import _ from 'underscore';
+
+var mapData;
 
 onmessage = function (event) {
-    generateCollisionGrid();
-    generatePlateauGrid();
-    
-    postMessage(mapData);
+    // event.data is the absolute URL of the client map JSON file
+    fetch(event.data)
+        .then(function(response) {
+            if(!response.ok) {
+                throw new Error("Could not load map: " + response.status);
+            }
+            return response.json();
+        })
+        .then(function(data) {
+            mapData = data;
+            generateCollisionGrid();
+            generatePlateauGrid();
+
+            postMessage(mapData);
+        });
 };
 
 function generateCollisionGrid() {

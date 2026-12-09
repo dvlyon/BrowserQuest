@@ -1,9 +1,9 @@
 
-var cls = require("./lib/class"),
-    Messages = require('./message'),
-    Utils = require('./utils');
+import cls from "./lib/class.js";
+import Messages from './message.js';
+import Utils from './utils.js';
 
-module.exports = Entity = cls.Class.extend({
+var Entity = cls.Class.extend({
     init: function(id, type, kind, x, y) {
         this.id = parseInt(id);
         this.type = type;
@@ -64,3 +64,5 @@ module.exports = Entity = cls.Class.extend({
         return pos;
     }
 });
+
+export default Entity;

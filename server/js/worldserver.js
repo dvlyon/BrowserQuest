@@ -1,25 +1,25 @@
 
-var cls = require("./lib/class"),
-    _ = require("underscore"),
-    Log = require('log'),
-    Entity = require('./entity'),
-    Character = require('./character'),
-    Mob = require('./mob'),
-    Map = require('./map'),
-    Npc = require('./npc'),
-    Player = require('./player'),
-    Item = require('./item'),
-    MobArea = require('./mobarea'),
-    ChestArea = require('./chestarea'),
-    Chest = require('./chest'),
-    Messages = require('./message'),
-    Properties = require("./properties"),
-    Utils = require("./utils"),
-    Types = require("../../shared/js/gametypes");
+import cls from "./lib/class.js";
+import _ from "underscore";
+import log from "./log.js";
+// mob.js must be imported before the area modules: mob.js, mobarea.js,
+// chestarea.js and area.js import each other circularly (see area.js).
+import Mob from "./mob.js";
+import GameMap from "./map.js"; // not named Map, to avoid shadowing the built-in
+import Npc from "./npc.js";
+import Player from "./player.js";
+import Item from "./item.js";
+import MobArea from "./mobarea.js";
+import ChestArea from "./chestarea.js";
+import Chest from "./chest.js";
+import Messages from "./message.js";
+import Properties from "./properties.js";
+import Utils from "./utils.js";
+import Types from "../../shared/js/gametypes.js";
 
 // ======= GAME SERVER ========
 
-module.exports = World = cls.Class.extend({
+var World = cls.Class.extend({
     init: function(id, maxPlayers, websocketServer) {
         var self = this;
 
@@ -148,7 +148,7 @@ module.exports = World = cls.Class.extend({
     run: function(mapFilePath) {
         var self = this;
         
-        this.map = new Map(mapFilePath);
+        this.map = new GameMap(mapFilePath);
 
         this.map.ready(function() {
             self.initZoneGroups();
@@ -854,3 +854,5 @@ module.exports = World = cls.Class.extend({
         this.pushBroadcast(new Messages.Population(this.playerCount, totalPlayers ? totalPlayers : this.playerCount));
     }
 });
+
+export default World;

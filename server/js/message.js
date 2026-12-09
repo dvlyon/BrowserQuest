@@ -1,11 +1,9 @@
 
-var cls = require("./lib/class"),
-    _ = require("underscore"),
-    Utils = require("./utils"),
-    Types = require("../../shared/js/gametypes");
+import cls from "./lib/class.js";
+import _ from "underscore";
+import Types from "../../shared/js/gametypes.js";
 
 var Messages = {};
-module.exports = Messages;
 
 var Message = cls.Class.extend({
 });
@@ -208,3 +206,5 @@ Messages.Blink = Message.extend({
                 this.item.id];
     }
 });
+
+export default Messages;

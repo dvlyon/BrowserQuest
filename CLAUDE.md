@@ -1,0 +1,4 @@
+- Use `npm install`, then `npm run server` or `npm run dev`; these are the documented start commands.
+- Regenerate map files with `npm run export-maps` rather than editing `client/maps` or `server/maps` by hand.
+- Edit the map in `tools/maps/tmx/map.tmx` with Tiled, not the generated JSON files.
+- Make server config changes in a copy named `config_local.json`, not in `config.json`.

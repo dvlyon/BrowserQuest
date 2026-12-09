@@ -1,8 +1,16 @@
+// Turns a Tiled map (in the generic XML->JSON shape produced by tmxToJson() in
+// export.js) into the BrowserQuest client or server world map object.
+//
+// The logic below is the original 2012 exporter's, kept as is on purpose:
+// the game depends on the exact output.
 
-var Log = require('log'),
-    _ = require('underscore'),
-    log = new Log(Log.DEBUG),
-    Types = require("../../shared/js/gametypes");
+import _ from 'underscore';
+import Types from '../../shared/js/gametypes.js';
+
+var log = {
+    info: function(message) { console.log(message); },
+    error: function(message) { console.error(message); }
+};
 
 var map,
     mode,
@@ -10,9 +18,8 @@ var map,
     staticEntities = {},
     mobsFirstgid;
 
-module.exports = function processMap(json, options) {
-    var self = this,
-        Tiled = json.map,
+export default function processMap(json, options) {
+    var Tiled = json.map,
 		layerIndex = 0,
 		tileIndex = 0,
 		tilesetFilepath = "";
@@ -25,6 +32,11 @@ module.exports = function processMap(json, options) {
             checkpoints: []
         };
     mode = options.mode;
+    // Module-level state: reset so that several maps/modes can be processed
+    // in the same process (the old tool ran one process per mode).
+    collidingTiles = {};
+    staticEntities = {};
+    mobsFirstgid = undefined;
     
     if(mode === "client") {
         map.data = [];
@@ -233,7 +245,7 @@ module.exports = function processMap(json, options) {
     }
       
     return map;
-};
+}
 
 var processLayer = function processLayer(layer) {
     if(mode === "server") {

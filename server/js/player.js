@@ -1,14 +1,16 @@
 
-var cls = require("./lib/class"),
-    _ = require("underscore"),
-    Messages = require("./message"),
-    Utils = require("./utils"),
-    Properties = require("./properties"),
-    Formulas = require("./formulas"),
-    check = require("./format").check,
-    Types = require("../../shared/js/gametypes");
+import _ from "underscore";
+import Character from "./character.js";
+import Chest from "./chest.js";
+import Messages from "./message.js";
+import Utils from "./utils.js";
+import Properties from "./properties.js";
+import Formulas from "./formulas.js";
+import { FormatChecker, check } from "./format.js";
+import log from "./log.js";
+import Types from "../../shared/js/gametypes.js";
 
-module.exports = Player = Character.extend({
+var Player = Character.extend({
     init: function(connection, worldServer) {
         var self = this;
         
@@ -381,3 +383,5 @@ module.exports = Player = Character.extend({
         this.connection.close("Player was idle for too long");
     }
 });
+
+export default Player;
