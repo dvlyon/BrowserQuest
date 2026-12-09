@@ -342,9 +342,11 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
         });
     
         game.client.onEntityAttack((attackerId: number, targetId: number | null) => {
-            // A null target is looked up like any other unknown id.
+            if(targetId === null) {
+                return;
+            }
             const attacker = game.getEntityById(attackerId) as Character | undefined,
-                target = game.getEntityById(targetId!) as Character | undefined;
+                target = game.getEntityById(targetId) as Character | undefined;
         
             if(attacker && target && attacker.id !== game.playerId) {
                 log.debug(attacker.id + " attacks " + target.id);
@@ -490,9 +492,13 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
     
         game.client.onChatMessage((entityId: number, message: string) => {
             const entity = game.getEntityById(entityId);
-            game.createBubble(entityId, message);
-            game.assignBubbleTo(entity!);
-            game.audioManager.playSound("chat");
+
+            // The speaker may have left the player's surroundings already.
+            if(entity) {
+                game.createBubble(entityId, message);
+                game.assignBubbleTo(entity);
+                game.audioManager.playSound("chat");
+            }
         });
     
         game.client.onPopulationChange((worldPlayers: number, totalPlayers: number | undefined) => {

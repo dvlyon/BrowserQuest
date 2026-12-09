@@ -35,6 +35,8 @@ export default class Sprite {
     image!: HTMLImageElement;
     onload_func?: () => void;
     whiteSprite?: SpriteVariant;
+    /** A hurt sprite was asked for before the image had loaded. */
+    hurtSpritePending = false;
     silhouetteSprite?: SpriteVariant;
 
     constructor(name: string, scale: number) {
@@ -67,6 +69,11 @@ export default class Sprite {
         this.image.onload = function() {
             self.isLoaded = true;
 
+            if(self.hurtSpritePending) {
+                self.hurtSpritePending = false;
+                self.createHurtSprite();
+            }
+
             if(self.onload_func) {
                 self.onload_func();
             }
@@ -85,6 +92,12 @@ export default class Sprite {
     }
 
     createHurtSprite(): void {
+        if(!this.isLoaded) {
+            // There are no pixels to read yet.
+            this.hurtSpritePending = true;
+            return;
+        }
+
         const canvas = document.createElement('canvas'),
             ctx = canvas.getContext('2d')!,
             width = this.image.width,

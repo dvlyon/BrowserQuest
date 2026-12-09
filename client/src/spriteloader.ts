@@ -17,7 +17,7 @@ class SpriteLoader {
     /** The sprites of the current scale, by name. */
     sprites: Record<string, Sprite> = {};
     /** The sprites of each scale: spritesets[scale - 1]. */
-    spritesets!: Record<string, Sprite>[];
+    spritesets: Record<string, Sprite>[] = [];
     shadows!: Record<string, Sprite>;
     targetAnimation!: Animation;
     sparksAnimation!: Animation;
@@ -43,7 +43,6 @@ class SpriteLoader {
         this.cursors["sword"] = this.sprites["sword"];
         this.cursors["loot"] = this.sprites["loot"];
         this.cursors["target"] = this.sprites["target"];
-        this.cursors["arrow"] = this.sprites["arrow"];
         this.cursors["talk"] = this.sprites["talk"];
     }
 
@@ -81,6 +80,11 @@ class SpriteLoader {
     }
 
     setSpriteScale(scale: number): void {
+        // Nothing to switch until loadSprites() has run: the window can be
+        // resized on the start screen.
+        if(this.spritesets.length === 0) {
+            return;
+        }
         if(this.game.renderer.upscaledRendering) {
             this.sprites = this.spritesets[0];
         } else {

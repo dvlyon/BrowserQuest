@@ -1,3 +1,4 @@
+import log from './lib/log.ts';
 
 export interface StoredPlayer {
     name: string;
@@ -40,11 +41,43 @@ class Storage {
     data!: StorageData;
 
     constructor() {
+        this.resetData();
+
         if(this.hasLocalStorage() && localStorage.data) {
-            this.data = JSON.parse(localStorage.data) as StorageData;
-        } else {
-            this.resetData();
+            const stored = Storage.parse(localStorage.data);
+
+            if(stored) {
+                this.data = stored;
+            } else {
+                log.error("Ignoring saved data that cannot be read.");
+            }
         }
+    }
+
+    /** The saved data, or null when it is not what save() writes. */
+    static parse(json: string): StorageData | null {
+        let data: Partial<StorageData> | null;
+
+        try {
+            data = JSON.parse(json);
+        } catch(e) {
+            return null;
+        }
+
+        const player = data?.player,
+            achievements = data?.achievements,
+            counters = ["ratCount", "skeletonCount", "totalKills", "totalDmg", "totalRevives"] as const;
+
+        if(data
+        && typeof data.hasAlreadyPlayed === "boolean"
+        && player
+        && [player.name, player.weapon, player.armor, player.image].every((value) => typeof value === "string")
+        && achievements
+        && Array.isArray(achievements.unlocked)
+        && counters.every((counter) => typeof achievements[counter] === "number")) {
+            return data as StorageData;
+        }
+        return null;
     }
 
     resetData(): void {
