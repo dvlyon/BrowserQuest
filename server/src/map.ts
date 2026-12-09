@@ -255,9 +255,9 @@ export default class GameMap {
         }
     }
 
-    /** The doors at most `range` tiles away from (x, y). */
-    getDoorsNear(x: number, y: number, range: number): DoorData[] {
-        return this.doors.filter((door) => Math.abs(door.x - x) <= range && Math.abs(door.y - y) <= range);
+    /** The door on the tile (x, y), if there is one. */
+    getDoor(x: number, y: number): DoorData | undefined {
+        return this.doors.find((door) => door.x === x && door.y === y);
     }
 
     getCheckpoint(id: number): Checkpoint | undefined {

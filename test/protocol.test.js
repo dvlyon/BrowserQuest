@@ -103,6 +103,15 @@ describe('game server protocol', () => {
         await sleep(Math.max(0, player.arrivalTime - Date.now()));
     }
 
+    /** Targets a mob and waits for as long as a real client would take to walk next to it. */
+    async function attack(player, mobId) {
+        await arrive(player);
+        const mob = await whereIs(player, mobId);
+
+        player.send([M.ATTACK, mobId]);
+        await sleep((Math.abs(mob.x - player.position[0]) + Math.abs(mob.y - player.position[1])) * 120);
+    }
+
     /** Resolves with true when no message of the type arrives in the given time. */
     function nothingOfType(client, type, timeout = 300) {
         return client.nextOfType(type, timeout).then(() => false, () => true);
@@ -350,7 +359,7 @@ describe('game server protocol', () => {
             player.send([M.ZONE]);
             assert.equal((await whereIs(player, FIRST_RAT_ID)).kind, E.RAT);
 
-            player.send([M.ATTACK, FIRST_RAT_ID]);
+            await attack(player, FIRST_RAT_ID);
             for(let i = 0; i < 20 && !killed; i += 1) {
                 await sleep(650); // the server ignores hits less than 600 ms apart
                 player.send([M.HIT, FIRST_RAT_ID]);
@@ -420,7 +429,10 @@ describe('game server protocol', () => {
         test('MOVE further than a screen away', async () => {
             const player = await join();
 
+            // Wait to be there: the server goes by where the player can be by now,
+            // and it may have started near the tile asked for.
             await walkTo(player, TILES.hub);
+            await arrive(player);
             player.send([M.MOVE, TILES.hub[0] + 60, TILES.hub[1]]);
             player.send([M.MOVE, ...TILES.indoors]);
 
@@ -476,12 +488,49 @@ describe('game server protocol', () => {
             const player = await join();
 
             await walkTo(player, TILES.hub, TILES.west);
-            player.send([M.ATTACK, FIRST_RAT_ID + 1]);
+            player.send([M.ZONE]);
+            await attack(player, FIRST_RAT_ID + 1);
             for(let i = 0; i < 5; i += 1) {
                 player.send([M.HIT, FIRST_RAT_ID + 1]);
             }
             await player.nextOfType(M.DAMAGE);
             assert.ok(await nothingOfType(player, M.DAMAGE), 'only the first hit should count');
+        });
+
+        test('hitting a mob before having walked to it', async () => {
+            const player = await join();
+
+            // The first rats roam around the west tile; the hub is 26 tiles away.
+            await walkTo(player, TILES.hub);
+            await arrive(player);
+            player.send([M.ATTACK, FIRST_RAT_ID + 1]);
+            player.send([M.HIT, FIRST_RAT_ID + 1]);
+            assert.ok(await nothingOfType(player, M.DAMAGE), 'the rat should not be damaged');
+        });
+
+        test('TELEPORT right after asking to walk to a door a few tiles away', async () => {
+            const player = await join();
+            const nearDoor = [TILES.door[0], TILES.door[1] + 4];
+
+            await walkTo(player, TILES.hub, TILES.north, nearDoor);
+            await arrive(player);
+            player.send([M.MOVE, ...TILES.door]);
+            player.send([M.TELEPORT, ...TILES.indoors]);
+
+            const position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], TILES.door);
+        });
+
+        test('TELEPORT from the tile next to a door', async () => {
+            const player = await join();
+            const nextToDoor = [TILES.door[0], TILES.door[1] + 1];
+
+            await walkTo(player, TILES.hub, TILES.north, nextToDoor);
+            await arrive(player);
+            player.send([M.TELEPORT, ...TILES.indoors]);
+
+            const position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], nextToDoor);
         });
 
         test('looting an item from a distance, or before getting to it', async () => {
@@ -531,12 +580,10 @@ describe('game server protocol', () => {
             assert.deepEqual([position.x, position.y], TILES.door);
         });
 
-        test('CHECK of a checkpoint the player is nowhere near', async () => {
-            const player = await join();
+        /** Hurts the player to death, enters the game again and resolves with where it starts. */
+        async function respawn(player) {
             let health = player.hitPoints;
 
-            // Checkpoint 11 is far north of the village, where no new player starts.
-            player.send([M.CHECK, 11]);
             for(let i = 0; i < 100 && health > 0; i += 1) {
                 player.send([M.HURT, FIRST_RAT_ID + 2]);
                 health = (await player.nextOfType(M.HEALTH))[1];
@@ -544,7 +591,32 @@ describe('game server protocol', () => {
             player.send([M.HELLO, 'tester', E.CLOTHARMOR, E.SWORD1]);
 
             const [, , , x, y] = await player.nextOfType(M.WELCOME);
+            return [x, y];
+        }
+        // Checkpoint 8 is north of the village, where no new player starts.
+        const isInCheckpoint8 = ([x, y]) => x >= 41 && x <= 48 && y >= 184 && y <= 187;
+
+        test('CHECK of a checkpoint the player does not walk through', async () => {
+            const player = await join();
+
+            // Checkpoint 11 is far away; checkpoint 8 is on the screen, 18 rows up.
+            await walkTo(player, TILES.hub, TILES.north, TILES.door);
+            await arrive(player);
+            player.send([M.CHECK, 11]);
+            player.send([M.CHECK, 8]);
+
+            const [x, y] = await respawn(player);
             assert.ok(x >= 13 && x <= 72 && y >= 208 && y <= 236, `(${x}, ${y}) should be in the village`);
+        });
+
+        test('but CHECK of a checkpoint on the way is kept', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub, TILES.north, [44, 196], [44, 186]);
+            player.send([M.CHECK, 8]);
+
+            const position = await respawn(player);
+            assert.ok(isInCheckpoint8(position), `(${position}) should be in checkpoint 8`);
         });
     });
 });

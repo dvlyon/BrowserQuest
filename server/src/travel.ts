@@ -17,8 +17,10 @@ export const REACH_Y = 18;
 
 /** Share of the walking time which must have passed before the player counts as arrived. */
 const ARRIVAL_RATIO = 0.7;
-/** Flat allowance on top of that, in ms. */
+/** Flat allowance on top of that, in ms, for messages which arrive bunched up. */
 const ARRIVAL_SLACK_MS = 300;
+/** Share of the walking time which must have passed whatever the allowance, so that no walk is instant. */
+const MIN_ARRIVAL_RATIO = 0.5;
 
 /**
  * What the server knows about a player's walk. The client only says where it
@@ -63,7 +65,9 @@ export default class Travel {
 
     /** Whether the player can be at the end of its walk by now. */
     hasArrived(now: number): boolean {
-        return now - this.startedAt >= this.duration * ARRIVAL_RATIO - ARRIVAL_SLACK_MS;
+        const wait = Math.max(this.duration * ARRIVAL_RATIO - ARRIVAL_SLACK_MS, this.duration * MIN_ARRIVAL_RATIO);
+
+        return now - this.startedAt >= wait;
     }
 
     /** Whether (x, y) is within reach of where the player is estimated to be. */
@@ -73,13 +77,18 @@ export default class Travel {
         return Math.abs(x - position.x) <= REACH_X && Math.abs(y - position.y) <= REACH_Y;
     }
 
-    /** Same as canReach(), for any tile of a rectangle. */
-    canReachArea(x: number, y: number, width: number, height: number, now: number): boolean {
-        const position = this.estimate(now);
-        const nearestX = Math.min(Math.max(position.x, x), x + width - 1);
-        const nearestY = Math.min(Math.max(position.y, y), y + height - 1);
+    /**
+     * Whether the current walk, or the tile the player stands on, comes within
+     * `margin` tiles of a rectangle. The walk is taken as the box around its two
+     * ends: the real path is not known, only that it stays close to that box.
+     */
+    passesNear(x: number, y: number, width: number, height: number, margin: number): boolean {
+        const left = Math.min(this.from.x, this.to.x) - margin;
+        const right = Math.max(this.from.x, this.to.x) + margin;
+        const top = Math.min(this.from.y, this.to.y) - margin;
+        const bottom = Math.max(this.from.y, this.to.y) + margin;
 
-        return this.canReach(nearestX, nearestY, now);
+        return x <= right && x + width - 1 >= left && y <= bottom && y + height - 1 >= top;
     }
 }
 

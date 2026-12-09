@@ -38,8 +38,12 @@ const HIT_RANGE = 3;
 const LOOT_RANGE = 1;
 /** How far a chest can be from the player opening it: the player stands next to it. */
 const OPEN_RANGE = 2;
-/** How far a door can be from the player going through it: the player stands on it. */
-const DOOR_RANGE = 1;
+/**
+ * How far a checkpoint can be from the walk of the player reporting it, in
+ * tiles. The player walks through it; the margin is for the detours of its
+ * real path, which the server does not know.
+ */
+const CHECKPOINT_RANGE = 4;
 
 export default class Player extends Character {
     private readonly server: World;
@@ -219,9 +223,10 @@ export default class Player extends Character {
                         break;
                     }
                     this.walkNextTo(mob);
-                    if(!this.travel.hasArrived(now)) {
-                        break;
-                    }
+                }
+                // The position is where the player is going: it also has to be there by now.
+                if(!this.travel.hasArrived(now)) {
+                    break;
                 }
 
                 const dmg = Formulas.dmg(this.weaponLevel, mob.armorLevel);
@@ -260,10 +265,10 @@ export default class Player extends Character {
             }
             case M.TELEPORT: {
                 const [, x, y] = message;
-                const isDoorDestination = this.server.map.getDoorsNear(this.x, this.y, DOOR_RANGE)
-                    .some((door) => door.tx === x && door.ty === y);
+                // The client walks onto the door, then asks for what is behind it.
+                const door = this.server.map.getDoor(this.x, this.y);
 
-                if(isDoorDestination && this.server.isValidPosition(x, y) && this.travel.hasArrived(performance.now())) {
+                if(door && door.tx === x && door.ty === y && this.server.isValidPosition(x, y) && this.travel.hasArrived(performance.now())) {
                     this.setPosition(x, y);
                     this.travel.reset(x, y);
                     this.clearTarget();
@@ -287,8 +292,8 @@ export default class Player extends Character {
                 const checkpoint = this.server.map.getCheckpoint(message[1]);
 
                 // The client reports a checkpoint as it walks through it.
-                if(checkpoint && this.travel.canReachArea(checkpoint.x, checkpoint.y, checkpoint.width,
-                                                          checkpoint.height, performance.now())) {
+                if(checkpoint && this.travel.passesNear(checkpoint.x, checkpoint.y, checkpoint.width,
+                                                        checkpoint.height, CHECKPOINT_RANGE)) {
                     this.lastCheckpoint = checkpoint;
                 }
                 break;
