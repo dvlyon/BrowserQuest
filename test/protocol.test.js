@@ -48,9 +48,13 @@ describe('game server protocol', () => {
 
     /** Asks the server where an entity is, as seen by the given client. */
     async function whereIs(client, id) {
+        const isSpawn = (m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === id;
+
+        // The server also announces entities on its own (when a player enters a zone,
+        // for instance): only the spawn answering this WHO reflects the current state.
+        client.discard(isSpawn);
         client.send([M.WHO, id]);
-        const spawn = await client.next((m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === id,
-                                        `spawn of ${id}`);
+        const spawn = await client.next(isSpawn, `spawn of ${id}`);
         return { kind: spawn[2], x: spawn[3], y: spawn[4], spawn };
     }
 
@@ -205,9 +209,12 @@ describe('game server protocol', () => {
             }
             assert.ok(moved, 'player should have moved to a neighbouring tile');
 
-            // The move is settled by now, so another player sees the same position.
-            const seenByBob = await whereIs(bob, alice.id);
-            assert.deepEqual([seenByBob.x, seenByBob.y], [position.x, position.y]);
+            // Another player sees the same position. Retried, since an older spawn
+            // announcement of Alice may still be on its way to Bob.
+            await eventually(async () => {
+                const seenByBob = await whereIs(bob, alice.id);
+                return seenByBob.x === position.x && seenByBob.y === position.y;
+            }, "Bob to see the new position of Alice");
         });
 
         test('CHAT is echoed to the zone, sanitised and truncated', async () => {

@@ -149,6 +149,11 @@ export class Client {
         });
     }
 
+    /** Forgets the already received messages matching the predicate. */
+    discard(predicate) {
+        this.messages = this.messages.filter((message) => !predicate(message));
+    }
+
     /** Resolves with the next game message of the given type. */
     nextOfType(type, timeout) {
         return this.next((m) => Array.isArray(m) && m[0] === type, `message type ${type}`, timeout);
