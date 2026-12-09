@@ -5,7 +5,8 @@ import * as Messages from "./message.ts";
 import * as Formulas from "./formulas.ts";
 import * as Properties from "./properties.ts";
 import { check } from "./format.ts";
-import { sanitize } from "./utils.ts";
+import Travel from "./travel.ts";
+import { distanceTo, sanitize } from "./utils.ts";
 import log from "./log.ts";
 import {
     Entities, Messages as M, getKindAsString, getMessageTypeAsString,
@@ -26,6 +27,24 @@ type BroadcastCallback = (message: Message, ignoreSelf: boolean) => void;
 /** Idle time after which a player is disconnected, in ms. */
 const IDLE_TIMEOUT = 1000 * 60 * 15;
 
+/** Shortest time between two hits, in ms. The client waits 800 ms. */
+const HIT_INTERVAL = 600;
+/**
+ * How far a mob can be from the player hitting it, in tiles. They stand next
+ * to each other; the margin is for a mob the server just moved.
+ */
+const HIT_RANGE = 3;
+/** How far an item can be from the player picking it up: the player stands on it. */
+const LOOT_RANGE = 1;
+/** How far a chest can be from the player opening it: the player stands next to it. */
+const OPEN_RANGE = 2;
+/**
+ * How far a checkpoint can be from the walk of the player reporting it, in
+ * tiles. The player walks through it; the margin is for the detours of its
+ * real path, which the server does not know.
+ */
+const CHECKPOINT_RANGE = 4;
+
 export default class Player extends Character {
     private readonly server: World;
     private readonly connection: WebsocketConnection;
@@ -40,6 +59,9 @@ export default class Player extends Character {
     lastCheckpoint: Checkpoint | null = null;
     private disconnectTimeout: NodeJS.Timeout | undefined;
     private firepotionTimeout: NodeJS.Timeout | null = null;
+    /** Where the player is walking, to check what it asks for against where it can be. */
+    private readonly travel = new Travel();
+    private lastHitAt = -Infinity;
 
     private exit_callback: (() => void) | null = null;
     private move_callback: MoveCallback | null = null;
@@ -110,6 +132,8 @@ export default class Player extends Character {
                 this.equipWeapon(weapon);
                 this.updateHitPoints();
                 this.updatePosition();
+                this.travel.reset(this.x, this.y);
+                this.lastHitAt = -Infinity;
 
                 this.server.addPlayer(this);
                 this.server.handlePlayerEnter(this);
@@ -141,8 +165,8 @@ export default class Player extends Character {
             case M.MOVE: {
                 const [, x, y] = message;
 
-                if(this.move_callback && this.server.isValidPosition(x, y)) {
-                    this.setPosition(x, y);
+                if(this.move_callback && this.server.isValidPosition(x, y) && this.canReach(x, y)) {
+                    this.walkTo(x, y);
                     this.clearTarget();
 
                     this.broadcast(new Messages.Move(this));
@@ -152,46 +176,66 @@ export default class Player extends Character {
             }
             case M.LOOTMOVE: {
                 const [, x, y, itemId] = message;
+                const item = this.server.getEntityById(itemId);
 
-                if(this.lootmove_callback) {
-                    this.setPosition(x, y);
+                // The client walks onto the item.
+                if(this.lootmove_callback && item && isItem(item.kind) && item.x === x && item.y === y
+                && this.server.isValidPosition(x, y) && this.canReach(x, y)) {
+                    this.walkTo(x, y);
+                    this.clearTarget();
 
-                    const item = this.server.getEntityById(itemId);
-
-                    if(item) {
-                        this.clearTarget();
-
-                        this.broadcast(new Messages.LootMove(this, item));
-                        this.lootmove_callback(this.x, this.y);
-                    }
+                    this.broadcast(new Messages.LootMove(this, item));
+                    this.lootmove_callback(this.x, this.y);
                 }
                 break;
             }
-            case M.AGGRO:
-                if(this.move_callback) {
-                    this.server.handleMobHate(message[1], this.id, 5);
+            case M.AGGRO: {
+                const mob = this.server.getEntityById(message[1]);
+
+                if(this.move_callback && mob instanceof Mob && this.canReach(mob.x, mob.y)) {
+                    this.server.handleMobHate(mob.id, this.id, 5);
                 }
                 break;
+            }
             case M.ATTACK: {
                 const target = this.server.getEntityById(message[1]);
 
-                if(target) {
+                if(target && this.canReach(target.x, target.y)) {
                     this.setTarget(target);
                     this.server.broadcastAttacker(this);
+
+                    if(target instanceof Mob) {
+                        this.walkNextTo(target);
+                    }
                 }
                 break;
             }
             case M.HIT: {
                 const mob = this.server.getEntityById(message[1]);
+                const now = performance.now();
 
-                if(mob instanceof Mob) {
-                    const dmg = Formulas.dmg(this.weaponLevel, mob.armorLevel);
-
-                    if(dmg > 0) {
-                        mob.receiveDamage(dmg);
-                        this.server.handleMobHate(mob.id, this.id, dmg);
-                        this.server.handleHurtEntity(mob, this, dmg);
+                if(!(mob instanceof Mob) || now - this.lastHitAt < HIT_INTERVAL) {
+                    break;
+                }
+                if(!this.isWithin(HIT_RANGE, mob)) {
+                    // The client follows its target when it moves, without saying so.
+                    if(this.target !== mob.id || !this.canReach(mob.x, mob.y)) {
+                        break;
                     }
+                    this.walkNextTo(mob);
+                }
+                // The position is where the player is going: it also has to be there by now.
+                if(!this.travel.hasArrived(now)) {
+                    break;
+                }
+
+                const dmg = Formulas.dmg(this.weaponLevel, mob.armorLevel);
+
+                this.lastHitAt = now;
+                if(dmg > 0) {
+                    mob.receiveDamage(dmg);
+                    this.server.handleMobHate(mob.id, this.id, dmg);
+                    this.server.handleHurtEntity(mob, this, dmg);
                 }
                 break;
             }
@@ -214,16 +258,19 @@ export default class Player extends Character {
             case M.LOOT: {
                 const item = this.server.getEntityById(message[1]);
 
-                if(item && isItem(item.kind)) {
+                if(item && isItem(item.kind) && this.hasWalkedWithin(LOOT_RANGE, item)) {
                     this.loot(item);
                 }
                 break;
             }
             case M.TELEPORT: {
                 const [, x, y] = message;
+                // The client walks onto the door, then asks for what is behind it.
+                const door = this.server.map.getDoor(this.x, this.y);
 
-                if(this.server.isValidPosition(x, y)) {
+                if(door && door.tx === x && door.ty === y && this.server.isValidPosition(x, y) && this.travel.hasArrived(performance.now())) {
                     this.setPosition(x, y);
+                    this.travel.reset(x, y);
                     this.clearTarget();
 
                     this.broadcast(new Messages.Teleport(this));
@@ -236,7 +283,7 @@ export default class Player extends Character {
             case M.OPEN: {
                 const chest = this.server.getEntityById(message[1]);
 
-                if(chest instanceof Chest) {
+                if(chest instanceof Chest && this.hasWalkedWithin(OPEN_RANGE, chest)) {
                     this.server.handleOpenedChest(chest);
                 }
                 break;
@@ -244,11 +291,47 @@ export default class Player extends Character {
             case M.CHECK: {
                 const checkpoint = this.server.map.getCheckpoint(message[1]);
 
-                if(checkpoint) {
+                // The client reports a checkpoint as it walks through it.
+                if(checkpoint && this.travel.passesNear(checkpoint.x, checkpoint.y, checkpoint.width,
+                                                        checkpoint.height, CHECKPOINT_RANGE)) {
                     this.lastCheckpoint = checkpoint;
                 }
                 break;
             }
+        }
+    }
+
+    /** Whether (x, y) is within reach of where the player can be by now. */
+    private canReach(x: number, y: number): boolean {
+        return this.travel.canReach(x, y, performance.now());
+    }
+
+    private isWithin(range: number, entity: Entity): boolean {
+        return distanceTo(this.x, this.y, entity.x, entity.y) <= range;
+    }
+
+    /** Whether the player walked to the entity and had the time to get there. */
+    private hasWalkedWithin(range: number, entity: Entity): boolean {
+        return this.isWithin(range, entity) && this.travel.hasArrived(performance.now());
+    }
+
+    /** The player's position is where it is going: the client only tells where each walk ends. */
+    private walkTo(x: number, y: number): void {
+        this.travel.start(x, y, performance.now());
+        this.setPosition(x, y);
+    }
+
+    /**
+     * Follows the player to the mob it attacks. The client walks next to its
+     * target without sending a MOVE, and other clients work that out from the
+     * ATTACK they get, so nothing is broadcast.
+     */
+    private walkNextTo(mob: Mob): void {
+        if(!this.isWithin(1, mob)) {
+            const pos = this.server.findPositionNextTo(this, mob);
+
+            this.walkTo(pos.x, pos.y);
+            this.move_callback?.(pos.x, pos.y);
         }
     }
 

@@ -88,6 +88,7 @@ export default class GameMap {
     groupHeight = 0;
     /** Positions of the groups reachable through a door, by id of the group the door is in. */
     connectedGroups: Record<string, Position[]> = {};
+    private doors: DoorData[] = [];
     private checkpoints: Record<number, Checkpoint> = {};
     private startingAreas: Checkpoint[] = [];
     private ready_func: (() => void) | null = null;
@@ -120,6 +121,7 @@ export default class GameMap {
         this.groupWidth = Math.floor(this.width / this.zoneWidth);
         this.groupHeight = Math.floor(this.height / this.zoneHeight);
 
+        this.doors = map.doors;
         this.initConnectedGroups(map.doors);
         this.initCheckpoints(map.checkpoints);
 
@@ -251,6 +253,11 @@ export default class GameMap {
                 this.startingAreas.push(checkpoint);
             }
         }
+    }
+
+    /** The door on the tile (x, y), if there is one. */
+    getDoor(x: number, y: number): DoorData | undefined {
+        return this.doors.find((door) => door.x === x && door.y === y);
     }
 
     getCheckpoint(id: number): Checkpoint | undefined {
