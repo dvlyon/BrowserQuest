@@ -85,10 +85,6 @@ export default class Entity {
     /** Only characters have an idle animation to go back to. */
     idle?(orientation?: Orientation): void;
 
-    setName(name: string): void {
-        this.name = name;
-    }
-
     setPosition(x: number, y: number): void {
         this.x = x;
         this.y = y;
@@ -227,19 +223,6 @@ export default class Entity {
         const distY = Math.abs(entity.gridY - this.gridY);
 
         return (distX > distY) ? distX : distY;
-    }
-
-    isCloseTo(entity: Entity | null | undefined): boolean {
-        let dx, dy, close = false;
-        if(entity) {
-            dx = Math.abs(entity.gridX - this.gridX);
-            dy = Math.abs(entity.gridY - this.gridY);
-
-            if(dx < 30 && dy < 14) {
-                close = true;
-            }
-        }
-        return close;
     }
 
     /**

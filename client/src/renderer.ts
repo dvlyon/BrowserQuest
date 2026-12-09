@@ -233,16 +233,6 @@ export default class Renderer {
         }
     }
 
-    drawAttackTargetCell(): void {
-        const mouse = this.game.getMouseGridPosition(),
-            entity = this.game.getEntityAt(mouse.x, mouse.y),
-            s = this.scale;
-    
-        if(entity) {
-            this.drawCellRect(entity.x * s, entity.y * s, "rgba(255, 0, 0, 0.5)");
-        }
-    }
-
     drawOccupiedCells(): void {
         const positions = this.game.grids.entityGrid;
     
@@ -311,12 +301,6 @@ export default class Renderer {
         }
     }
 
-    clearScaledRect(ctx: Context, x: number, y: number, w: number, h: number): void {
-        const s = this.scale;
-    
-        ctx.clearRect(x * s, y * s, w * s, h * s);
-    }
-
     drawCursor(): void {
         const mx = this.game.input.mouse.x,
             my = this.game.input.mouse.y,
@@ -363,17 +347,6 @@ export default class Renderer {
                                  getX(cellid + 1, gridW) * this.tilesize,
                                  Math.floor(cellid / gridW) * this.tilesize);
         }
-    }
-
-    clearTile(ctx: Context, gridW: number, cellid: number): void {
-        const s = this.scale,
-            ts = this.tilesize,
-            x = getX(cellid + 1, gridW) * ts * s,
-            y = Math.floor(cellid / gridW) * ts * s,
-            w = ts * s,
-            h = w;
-    
-        ctx.clearRect(x, y, h, w);
     }
 
     drawEntity(entity: Entity): void {
@@ -662,11 +635,6 @@ export default class Renderer {
                 self.highTileCount += 1;
             }
         }, 1);
-    }
-
-    drawBackground(ctx: Context, color: string): void {
-        ctx.fillStyle = color;
-        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
 
     drawFPS(): void {

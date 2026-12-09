@@ -231,14 +231,6 @@ class EntityGrids {
         return item;
     }
 
-    /**
-     * Returns true if an entity is located at the given position on the world grid.
-     * @returns {Boolean} Whether an entity is at (x, y).
-     */
-    isEntityAt(x: number, y: number): boolean {
-        return this.getEntityAt(x, y) !== null;
-    }
-
     isMobAt(x: number, y: number): boolean {
         return this.getMobAt(x, y) !== null;
     }

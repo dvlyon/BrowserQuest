@@ -101,9 +101,4 @@ export default class BubbleManager {
         }
     }
 
-    forEachBubble(callback: (bubble: Bubble) => void): void {
-        Object.values(this.bubbles).forEach((bubble) => {
-            callback(bubble);
-        });
-    }
 }

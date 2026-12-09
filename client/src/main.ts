@@ -305,8 +305,7 @@ var initGame = function() {
         });
 
         $(document).keydown(function(e) {
-        	var key = e.which,
-                $chat = $('#chatinput');
+        	var key = e.which;
 
             if(key === 13) {
                 if($('#chatbox').hasClass('active')) {

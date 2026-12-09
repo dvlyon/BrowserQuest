@@ -112,10 +112,6 @@ export default class Character extends Entity {
         this.hitPoints = hp;
     }
 
-    setDefaultAnimation(): void {
-        this.idle();
-    }
-
     hasWeapon(): boolean {
         return false;
     }

@@ -35,7 +35,7 @@ or, equivalently, from any directory:
 |----------------------|--------------------------|------------------------------------------------------|
 | `client`, `server`, `all` | `all`                    | Which map file(s) to export                          |
 | `--src <tmx>`        | `tools/maps/tmx/map.tmx` | The Tiled map to export                              |
-| `--out-client <dir>` | `client/maps`            | Where `world_client.json` and `world_client.js` go   |
+| `--out-client <dir>` | `client/maps`            | Where `world_client.json` goes                       |
 | `--out-server <dir>` | `server/maps`            | Where `world_server.json` goes                       |
 
 The defaults are resolved relative to the script, so they do not depend on the current directory. Relative paths given on the command line are resolved against the current directory. Use `--out-client`/`--out-server` to try an export without overwriting the files the game uses.
@@ -46,8 +46,7 @@ Exporting both maps from the 64 MB `map.tmx` takes about 4 seconds and around 1 
 Things to know
 --------------
 
-The client map export creates two files with the same content: `world_client.json`, and `world_client.js` which is the same JSON prefixed with `var mapData = `.
-The game now only loads `world_client.json` (from a web worker on desktop, via Ajax on mobile). `world_client.js` is still written for compatibility but is no longer used by the client.
+The game loads `world_client.json` from a web worker on desktop and via Ajax on mobile.
 
 The client map file contains data about terrain tile layers, collision cells, doors, music areas, etc.
 The server map file contains data about static entity spawning points, spawning areas, collision cells, etc.
