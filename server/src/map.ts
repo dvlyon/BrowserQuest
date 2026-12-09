@@ -69,6 +69,11 @@ export interface StaticChestData {
 }
 
 // Not named Map, to avoid shadowing the built-in.
+/** Where a walk ends and how many steps it takes. */
+export interface Route extends Position {
+    steps: number;
+}
+
 export default class GameMap {
     isLoaded = false;
     width = 0;
@@ -253,6 +258,45 @@ export default class GameMap {
                 this.startingAreas.push(checkpoint);
             }
         }
+    }
+
+    /**
+     * The tile beside (x, y) which is the shortest walk away from `from`, and
+     * how many steps that walk takes around obstacles. Beside means above,
+     * below, left or right: characters neither walk nor hit diagonally.
+     * Undefined when no such tile can be walked to in `maxSteps` steps.
+     */
+    findRouteNextTo(from: Position, x: number, y: number, maxSteps: number): Route | undefined {
+        const isGoal = (px: number, py: number): boolean => Math.abs(px - x) + Math.abs(py - y) === 1;
+        const steps = new Int16Array(this.width * this.height).fill(-1);
+        let frontier = [from];
+
+        if(this.isOutOfBounds(from.x, from.y)) {
+            return undefined;
+        }
+        steps[from.y * this.width + from.x] = 0;
+
+        // Breadth first: the first tile beside the target to come up is the closest.
+        for(let walked = 0; frontier.length > 0 && walked <= maxSteps; walked += 1) {
+            const next: Position[] = [];
+
+            for(const tile of frontier) {
+                if(isGoal(tile.x, tile.y)) {
+                    return { x: tile.x, y: tile.y, steps: walked };
+                }
+                for(const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+                    const nx = tile.x + dx;
+                    const ny = tile.y + dy;
+
+                    if(!this.isOutOfBounds(nx, ny) && !this.isColliding(nx, ny) && steps[ny * this.width + nx] === -1) {
+                        steps[ny * this.width + nx] = walked + 1;
+                        next.push({ x: nx, y: ny });
+                    }
+                }
+            }
+            frontier = next;
+        }
+        return undefined;
     }
 
     /** The door on the tile (x, y), if there is one. */

@@ -11,7 +11,7 @@ import Player from "./player.ts";
 import * as Messages from "./message.ts";
 import { getMobProperties } from "./properties.ts";
 import * as Formulas from "./formulas.ts";
-import { distanceTo, random } from "./utils.ts";
+import { random } from "./utils.ts";
 import { Entities, getKindAsString, getKindFromString, isItem, isMob, isNpc } from "../../shared/src/gametypes.ts";
 import type { ServerMessage } from "../../shared/src/protocol.ts";
 import type Entity from "./entity.ts";
@@ -33,6 +33,14 @@ interface Group {
 }
 
 // ======= GAME SERVER ========
+
+/** Longest walk a mob takes to get to its target, in steps. Mobs give up 50 tiles from home. */
+const MOB_CHASE_STEPS = 150;
+
+/** Whether two entities stand side by side: mobs do not hit diagonally. */
+function isBeside(a: Entity, b: Entity): boolean {
+    return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
+}
 
 export default class World {
     readonly id: string;
@@ -147,18 +155,17 @@ export default class World {
     }
 
     /**
-     * Puts a mob next to its target. Its clients see it walk there, so it only
-     * hits once it had the time to.
+     * Puts a mob beside its target, on the closest side it can walk to. Its
+     * clients see it walk there, so it only hits once it had the time to. A mob
+     * which has no way to its target stays where it is, and cannot hit.
      */
     private moveMobNextTo(mob: Mob, target: Entity): void {
-        if(distanceTo(mob.x, mob.y, target.x, target.y) === 1) {
-            return;
-        }
-        const pos = this.findPositionNextTo(mob, target);
-        const steps = Math.abs(pos.x - mob.x) + Math.abs(pos.y - mob.y);
+        const route = this.map.findRouteNextTo(mob, target.x, target.y, MOB_CHASE_STEPS);
 
-        mob.delayAttackByWalk(steps, performance.now());
-        this.moveEntity(mob, pos.x, pos.y);
+        if(route && route.steps > 0) {
+            mob.delayAttackByWalk(route.steps, performance.now());
+            this.moveEntity(mob, route.x, route.y);
+        }
     }
 
     /**
@@ -178,7 +185,7 @@ export default class World {
 
             // A player on its way somewhere is not hit: its attackers are still chasing it.
             if(target instanceof Player && !target.isDead && !target.isInvincible && target.hasArrived()
-            && distanceTo(mob.x, mob.y, target.x, target.y) <= 1) {
+            && isBeside(mob, target)) {
                 mob.restAfterAttack(now);
                 target.receiveDamage(Formulas.dmg(mob.weaponLevel, target.armorLevel));
                 this.handleHurtEntity(target);
