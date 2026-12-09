@@ -1,14 +1,25 @@
 {
-    "name": "BrowserQuest"
-  , "version": "0.0.1"
-  , "private": false 
-  , "dependencies": {
-    "underscore": ">0"
-    , "log": ">0"
-    , "bison": ">0"
-    , "websocket": ">0"
-    , "websocket-server": ">0"
-    , "sanitizer": ">0"
-    , "memcache": ">0"
+  "name": "browserquest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "server": "node server/js/main.js",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "export-maps": "node tools/maps/export.js"
+  },
+  "dependencies": {
+    "underscore": "^1.13.7",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "fast-xml-parser": "^5.2.0",
+    "jquery": "^3.7.1",
+    "vite": "^7.0.0"
   }
 }

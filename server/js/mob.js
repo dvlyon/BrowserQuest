@@ -1,11 +1,15 @@
 
-var cls = require("./lib/class"),
-    _ = require("underscore"),
-    Messages = require("./message"),
-    Properties = require("./properties"),
-    Types = require("../../shared/js/gametypes");
+import _ from "underscore";
+import Character from "./character.js";
+import Messages from "./message.js";
+import Properties from "./properties.js";
+import Utils from "./utils.js";
+// Circular imports (the area modules import mob.js back). MobArea and ChestArea
+// are only dereferenced at call time; see the note in area.js.
+import MobArea from "./mobarea.js";
+import ChestArea from "./chestarea.js";
 
-module.exports = Mob = Character.extend({
+var Mob = Character.extend({
     init: function(id, kind, x, y) {
         this._super(id, "mob", kind, x, y);
         
@@ -161,3 +165,5 @@ module.exports = Mob = Character.extend({
         return Utils.distanceTo(x, y, this.spawningX, this.spawningY);
     }
 });
+
+export default Mob;

@@ -1,17 +1,22 @@
 
-var cls = require("./lib/class"),
-    url = require('url'),
-    wsserver = require("websocket-server"),
-    miksagoConnection = require('websocket-server/lib/ws/connection'),
-    worlizeRequest = require('websocket').request,
-    http = require('http'),
-    Utils = require('./utils'),
-    _ = require('underscore'),
-    BISON = require('bison'),
-    WS = {},
-    useBison = false;
+import http from 'http';
+import _ from 'underscore';
+import { WebSocketServer } from 'ws';
+import cls from "./lib/class.js";
+import log from "./log.js";
+import Utils from './utils.js';
 
-module.exports = WS;
+var WS = {};
+
+/**
+ * Wire format
+ *
+ * Every frame is a UTF-8 text frame.
+ * - Game messages are JSON arrays, in both directions.
+ *   The world server sends batches: a JSON array of message arrays.
+ * - Connection.sendUTF8 sends a raw (non-JSON) string, which is only used
+ *   for the "go" handshake signal and the "timeout" notice.
+ */
 
 
 /**
@@ -21,31 +26,31 @@ var Server = cls.Class.extend({
     init: function(port) {
         this.port = port;
     },
-    
+
     onConnect: function(callback) {
         this.connection_callback = callback;
     },
-    
+
     onError: function(callback) {
         this.error_callback = callback;
     },
-    
+
     broadcast: function(message) {
-        throw "Not implemented";
+        throw new Error("Not implemented");
     },
-    
+
     forEachConnection: function(callback) {
         _.each(this._connections, callback);
     },
-    
+
     addConnection: function(connection) {
         this._connections[connection.id] = connection;
     },
-    
-    removeConnection: function(id) {
+
+    removeConnection: function(id) {
         delete this._connections[id];
     },
-    
+
     getConnection: function(id) {
         return this._connections[id];
     }
@@ -58,27 +63,27 @@ var Connection = cls.Class.extend({
         this._server = server;
         this.id = id;
     },
-    
+
     onClose: function(callback) {
         this.close_callback = callback;
     },
-    
+
     listen: function(callback) {
         this.listen_callback = callback;
     },
-    
+
     broadcast: function(message) {
-        throw "Not implemented";
+        throw new Error("Not implemented");
     },
-    
+
     send: function(message) {
-        throw "Not implemented";
+        throw new Error("Not implemented");
     },
-    
+
     sendUTF8: function(data) {
-        throw "Not implemented";
+        throw new Error("Not implemented");
     },
-    
+
     close: function(logError) {
         log.info("Closing connection to "+this._connection.remoteAddress+". Error: "+logError);
         this._connection.close();
@@ -88,38 +93,25 @@ var Connection = cls.Class.extend({
 
 
 /**
- * MultiVersionWebsocketServer
- * 
- * Websocket server supporting draft-75, draft-76 and version 08+ of the WebSocket protocol.
- * Fallback for older protocol versions borrowed from https://gist.github.com/1219165
+ * WebsocketServer
+ *
+ * Websocket server built on top of the `ws` package (RFC 6455).
+ * The same HTTP server also answers GET /status requests.
  */
-WS.MultiVersionWebsocketServer = Server.extend({
-    worlizeServerConfig: {
-        // All options *except* 'httpServer' are required when bypassing
-        // WebSocketServer.
-        maxReceivedFrameSize: 0x10000,
-        maxReceivedMessageSize: 0x100000,
-        fragmentOutgoingMessages: true,
-        fragmentationThreshold: 0x4000,
-        keepalive: true,
-        keepaliveInterval: 20000,
-        assembleFragments: true,
-        // autoAcceptConnections is not applicable when bypassing WebSocketServer
-        // autoAcceptConnections: false,
-        disableNagleAlgorithm: true,
-        closeTimeout: 5000
-    },
+WS.WebsocketServer = Server.extend({
+    keepaliveInterval: 20000,
+    maxReceivedMessageSize: 0x100000,
     _connections: {},
     _counter: 0,
-    
+
     init: function(port) {
         var self = this;
-        
+
         this._super(port);
-        
+
         this._httpServer = http.createServer(function(request, response) {
-            var path = url.parse(request.url).pathname;
-            switch(path) {
+            var path = new URL(request.url, 'http://localhost').pathname;
+            switch(path) {
                 case '/status':
                     if(self.status_callback) {
                         response.writeHead(200);
@@ -131,65 +123,58 @@ WS.MultiVersionWebsocketServer = Server.extend({
             }
             response.end();
         });
+        this._httpServer.on('error', function(e) {
+            self._handleError("HTTP server error: " + e.message);
+        });
         this._httpServer.listen(port, function() {
             log.info("Server is listening on port "+port);
         });
-        
-        this._miksagoServer = wsserver.createServer();
-        this._miksagoServer.server = this._httpServer;
-        this._miksagoServer.addListener('connection', function(connection) {
-            // Add remoteAddress property
-            connection.remoteAddress = connection._socket.remoteAddress;
 
-            // We want to use "sendUTF" regardless of the server implementation
-            connection.sendUTF = connection.send;
-            var c = new WS.miksagoWebSocketConnection(self._createId(), connection, self);
-            
+        this._wsServer = new WebSocketServer({
+            server: this._httpServer,
+            maxPayload: this.maxReceivedMessageSize
+        });
+        this._wsServer.on('connection', function(socket, request) {
+            // Add remoteAddress property
+            socket.remoteAddress = request.socket.remoteAddress;
+
+            var c = new WS.WebsocketConnection(self._createId(), socket, self);
+
             if(self.connection_callback) {
                 self.connection_callback(c);
             }
             self.addConnection(c);
         });
-        
-        this._httpServer.on('upgrade', function(req, socket, head) {
-            if (typeof req.headers['sec-websocket-version'] !== 'undefined') {
-                // WebSocket hybi-08/-09/-10 connection (WebSocket-Node)
-                var wsRequest = new worlizeRequest(socket, req, self.worlizeServerConfig);
-                try {
-                    wsRequest.readHandshake();
-                    var wsConnection = wsRequest.accept(wsRequest.requestedProtocols[0], wsRequest.origin);
-                    var c = new WS.worlizeWebSocketConnection(self._createId(), wsConnection, self);
-                    if(self.connection_callback) {
-                        self.connection_callback(c);
-                    }
-                    self.addConnection(c);
-                }
-                catch(e) {
-                    console.log("WebSocket Request unsupported by WebSocket-Node: " + e.toString());
-                    return;
-                }
-            } else {
-                // WebSocket hixie-75/-76/hybi-00 connection (node-websocket-server)
-                if (req.method === 'GET' &&
-                    (req.headers.upgrade && req.headers.connection) &&
-                    req.headers.upgrade.toLowerCase() === 'websocket' &&
-                    req.headers.connection.toLowerCase() === 'upgrade') {
-                    new miksagoConnection(self._miksagoServer.manager, self._miksagoServer.options, req, socket, head);
-                }
-            }
+        this._wsServer.on('error', function(e) {
+            self._handleError("WebSocket server error: " + e.message);
         });
+
+        // Keepalive: ping every client, drop those which did not answer the previous ping.
+        this._keepaliveTimer = setInterval(function() {
+            self.forEachConnection(function(connection) {
+                connection.keepalive();
+            });
+        }, this.keepaliveInterval);
     },
-    
+
     _createId: function() {
         return '5' + Utils.random(99) + '' + (this._counter++);
     },
-    
+
+    _handleError: function(message) {
+        if(this.error_callback) {
+            this.error_callback(message);
+        } else {
+            log.error(message);
+        }
+    },
+
     broadcast: function(message) {
         this.forEachConnection(function(connection) {
             connection.send(message);
         });
     },
-    
+
     onRequestStatus: function(status_callback) {
         this.status_callback = status_callback;
     }
@@ -197,98 +182,76 @@ WS.MultiVersionWebsocketServer = Server.extend({
 
 
 /**
- * Connection class for Websocket-Node (Worlize)
- * https://github.com/Worlize/WebSocket-Node
+ * Connection class for the `ws` package
+ * https://github.com/websockets/ws
  */
-WS.worlizeWebSocketConnection = Connection.extend({
+WS.WebsocketConnection = Connection.extend({
     init: function(id, connection, server) {
         var self = this;
-        
+
         this._super(id, connection, server);
-        
-        this._connection.on('message', function(message) {
-            if(self.listen_callback) {
-                if(message.type === 'utf8') {
-                    if(useBison) {
-                        self.listen_callback(BISON.decode(message.utf8Data));
+
+        this.isAlive = true;
+
+        this._connection.on('message', function(data, isBinary) {
+            var message;
+
+            if(self.listen_callback && !isBinary) {
+                try {
+                    message = JSON.parse(data.toString());
+                } catch(e) {
+                    if(e instanceof SyntaxError) {
+                        self.close("Received message was not valid JSON.");
+                        return;
                     } else {
-                        try {
-                            self.listen_callback(JSON.parse(message.utf8Data));
-                        } catch(e) {
-                            if(e instanceof SyntaxError) {
-                                self.close("Received message was not valid JSON.");
-                            } else {
-                                throw e;
-                            }
-                        }
+                        throw e;
                     }
                 }
-            }
-        });
-        
-        this._connection.on('close', function(connection) {
-            if(self.close_callback) {
-                self.close_callback();
-            }
-            delete self._server.removeConnection(self.id);
-        });
-    },
-    
-    send: function(message) {
-        var data;
-        if(useBison) {
-            data = BISON.encode(message);
-        } else {
-            data = JSON.stringify(message);
-        }
-        this.sendUTF8(data);
-    },
-    
-    sendUTF8: function(data) {
-        this._connection.sendUTF(data);
-    }
-});
-
-
-/**
- * Connection class for websocket-server (miksago)
- * https://github.com/miksago/node-websocket-server
- */
-WS.miksagoWebSocketConnection = Connection.extend({
-    init: function(id, connection, server) {
-        var self = this;
-        
-        this._super(id, connection, server);
-        
-        this._connection.addListener("message", function(message) {
-            if(self.listen_callback) {
-                if(useBison) {
-                    self.listen_callback(BISON.decode(message));
-                } else {
-                    self.listen_callback(JSON.parse(message));
+                if(!_.isArray(message)) {
+                    self.close("Received message was not a JSON array.");
+                    return;
                 }
+                self.listen_callback(message);
             }
         });
-        
-        this._connection.on('close', function(connection) {
+
+        this._connection.on('pong', function() {
+            self.isAlive = true;
+        });
+
+        this._connection.on('error', function(e) {
+            server._handleError("Connection "+self.id+" error: " + e.message);
+        });
+
+        this._connection.on('close', function() {
             if(self.close_callback) {
                 self.close_callback();
             }
-            delete self._server.removeConnection(self.id);
+            self._server.removeConnection(self.id);
         });
     },
-    
-    send: function(message) {
-        var data;
-        if(useBison) {
-            data = BISON.encode(message);
-        } else {
-            data = JSON.stringify(message);
+
+    keepalive: function() {
+        if(!this.isAlive) {
+            log.info("Dropping unresponsive connection to "+this._connection.remoteAddress);
+            this._connection.terminate();
+            return;
         }
-        this.sendUTF8(data);
+        this.isAlive = false;
+        if(this._connection.readyState === this._connection.OPEN) {
+            this._connection.ping();
+        }
     },
-    
+
+    send: function(message) {
+        this.sendUTF8(JSON.stringify(message));
+    },
+
     sendUTF8: function(data) {
-        this._connection.send(data);
+        if(this._connection.readyState === this._connection.OPEN) {
+            this._connection.send(data);
+        }
     }
 });
+
+export default WS;

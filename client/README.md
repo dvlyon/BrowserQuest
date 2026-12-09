@@ -1,23 +1,37 @@
 BrowserQuest client documentation
 =================================
 
-The client directory should never be directly deployed to staging/production. Deployment steps:
+The client is built with [Vite](https://vite.dev). All commands are run from the project root after `npm install`.
 
-1) Configure the websocket host/port:
 
-In the client/config/ directory, copy config_build.json-dist to a new config_build.json file.
-Edit the contents of this file to change host/port settings.
+Development
+-----------
 
-2) Run the following commands from the project root:
+    npm run dev
 
-(Note: nodejs is required to run the build script)
+This serves the client at http://localhost:5173/ with live reload. Start the game server separately with `npm run server`.
 
-* cd bin
-* chmod +x build.sh
-* ./build.sh
 
-This will use the RequireJS optimizer tool to create a client-build/ directory containing a production-ready version of BrowserQuest. 
+Configuring the game server address
+-----------------------------------
 
-A build log file will also be created at bin/build.txt.
+By default the client connects to the host the page was served from, on port 8000. To change this, set these variables in the environment or in a `.env.local` file in the project root:
 
-The client-build directory can be renamed and deployed anywhere. It has no dependencies to any other file/folder in the repository.
+    VITE_BQ_HOST=game.example.com
+    VITE_BQ_PORT=8000
+
+The values are read at build time (and at startup for the dev server).
+
+
+Production build
+----------------
+
+    npm run build
+
+This creates a `client-build/` directory containing a production-ready version of the client. It has no dependencies on any other file or folder in the repository and can be deployed to any static host. Use `npm run preview` to try the build locally.
+
+
+Notes
+-----
+
+- The background music files (`client/audio/music`) are not part of this repository. The game runs without them; only sound effects will play.

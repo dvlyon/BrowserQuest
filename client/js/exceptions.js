@@ -1,14 +1,13 @@
 
-define(function() {
+import Class from './lib/class.js';
+
+var Exceptions = {
     
-    var Exceptions = {
-        
-        LootException: Class.extend({
-            init: function(message) {
-                this.message = message;
-            }
-        })
-    };
-    
-    return Exceptions;
-});
+    LootException: Class.extend({
+        init: function(message) {
+            this.message = message;
+        }
+    })
+};
+
+export default Exceptions;

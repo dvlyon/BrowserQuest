@@ -1,8 +1,10 @@
 
-var Utils = require('./utils'),
-    Types = require("../../shared/js/gametypes");
+import _ from 'underscore';
+import Item from './item.js';
+import Utils from './utils.js';
+import Types from "../../shared/js/gametypes.js";
 
-module.exports = Chest = Item.extend({
+var Chest = Item.extend({
     init: function(id, x, y) {
         this._super(id, Types.Entities.CHEST, x, y);
     },
@@ -21,3 +23,5 @@ module.exports = Chest = Item.extend({
         return item;
     }
 });
+
+export default Chest;

@@ -1,13 +1,26 @@
 
-var Utils = {},
-    sanitizer = require('sanitizer'),
-    Types = require("../../shared/js/gametypes");
+import Types from "../../shared/js/gametypes.js";
 
-module.exports = Utils;
+var Utils = {};
+
+var htmlEntities = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+};
 
 Utils.sanitize = function(string) {
-    // Strip unsafe tags, then escape as html entities.
-    return sanitizer.escape(sanitizer.sanitize(string));
+    // Strip html tags (local replacement for the `sanitizer` npm package),
+    // then escape as html entities so that the result is safe to insert as HTML.
+    return String(string)
+        // elements whose content must not survive either
+        .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+        // comments, doctypes and any remaining opening/closing tags
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<\/?[a-zA-Z!?][^>]*>/g, '')
+        .replace(/[&<>"']/g, function(c) { return htmlEntities[c]; });
 };
 
 Utils.random = function(range) {
@@ -66,3 +79,5 @@ Utils.distanceTo = function(x, y, x2, y2) {
 
     return (distX > distY) ? distX : distY;
 };
+
+export default Utils;

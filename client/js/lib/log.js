@@ -7,33 +7,30 @@ Logger.prototype.info = function() {};
 Logger.prototype.debug = function() {};
 Logger.prototype.error = function() {};
 
-//>>excludeStart("prodHost", pragmas.prodHost);
-Logger.prototype.info = function(message) {
-    if(this.level === "debug" || this.level === "info") {
-        if(window.console) {
+// Logging is only active in development (vite dev server), as it was
+// stripped from the production build before.
+if(import.meta.env.DEV) {
+    Logger.prototype.info = function(message) {
+        if(this.level === "debug" || this.level === "info") {
             console.info(message);
         }
-    }
-};
+    };
 
-Logger.prototype.debug = function(message) {
-    if(this.level === "debug") {
-        if(window.console) {
+    Logger.prototype.debug = function(message) {
+        if(this.level === "debug") {
             console.log(message);
         }
-    }
-};
+    };
 
-Logger.prototype.error = function(message, stacktrace) {
-    if(window.console) {
+    Logger.prototype.error = function(message, stacktrace) {
         console.error(message);
         if(stacktrace !== undefined && stacktrace === true) {
-            var trace = printStackTrace();
-            console.error(trace.join('\n\n'));
+            console.error(new Error().stack);
             console.error('-----------------------------');
         }
-    }
-};
-//>>excludeEnd("prodHost");
+    };
+}
 
-log = new Logger("debug");
+var log = new Logger("debug");
+
+export default log;

@@ -1,5 +1,5 @@
 
-var Utils = require("./utils");
+import Utils from "./utils.js";
 
 var Formulas = {};
 
@@ -21,6 +21,4 @@ Formulas.hp = function(armorLevel) {
     return hp;
 };
 
-if(!(typeof exports === 'undefined')) {
-    module.exports = Formulas;
-}
+export default Formulas;

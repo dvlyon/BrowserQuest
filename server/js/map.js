@@ -1,28 +1,31 @@
 
-var cls = require('./lib/class')
-    path = require('path'),
-    fs = require('fs'),
-    _ = require('underscore'),
-    Utils = require('./utils'),
-    Checkpoint = require('./checkpoint');
+import fs from 'fs';
+import _ from 'underscore';
+import cls from './lib/class.js';
+import log from './log.js';
+import Utils from './utils.js';
+import Checkpoint from './checkpoint.js';
 
-module.exports = Map = cls.Class.extend({    
+// Note: inside this module, Map refers to the game map class, not the built-in Map.
+var Map = cls.Class.extend({    
     init: function(filepath) {
     	var self = this;
     
     	this.isLoaded = false;
     
-    	path.exists(filepath, function(exists) {
-            if(!exists) {
-                log.error(filepath + " doesn't exist.");
+        fs.readFile(filepath, function(err, file) {
+            if(err) {
+                if(err.code === 'ENOENT') {
+                    log.error(filepath + " doesn't exist.");
+                } else {
+                    log.error("Could not read " + filepath + ": " + err.message);
+                }
                 return;
             }
-        
-            fs.readFile(filepath, function(err, file) {
-                var json = JSON.parse(file.toString());
             
-                self.initMap(json);
-            });
+            var json = JSON.parse(file.toString());
+        
+            self.initMap(json);
         });
     },
 
@@ -201,8 +204,8 @@ module.exports = Map = cls.Class.extend({
     },
     
     getRandomStartingPosition: function() {
-        var nbAreas = _.size(this.startingAreas);
-            i = Utils.randomInt(0, nbAreas-1);
+        var nbAreas = _.size(this.startingAreas),
+            i = Utils.randomInt(0, nbAreas-1),
             area = this.startingAreas[i];
         
         return area.getRandomPosition();
@@ -216,3 +219,5 @@ var pos = function(x, y) {
 var equalPositions = function(pos1, pos2) {
     return pos1.x === pos2.x && pos2.y === pos2.y;
 };
+
+export default Map;

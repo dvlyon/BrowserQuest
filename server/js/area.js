@@ -1,10 +1,13 @@
 
-var cls = require('./lib/class'),
-    _ = require('underscore'),
-    Utils = require('./utils'),
-    Types = require("../../shared/js/gametypes");
+import cls from './lib/class.js';
+import _ from 'underscore';
+import Utils from './utils.js';
+// Circular import (mob.js -> mobarea.js -> area.js -> mob.js): Mob is only
+// dereferenced at call time, so this is safe as long as mob.js is loaded
+// before the area modules (worldserver.js imports it first).
+import Mob from './mob.js';
 
-module.exports = Area = cls.Class.extend({
+var Area = cls.Class.extend({
     init: function(id, x, y, width, height, world) {
         this.id = id;
         this.x = x;
@@ -68,3 +71,5 @@ module.exports = Area = cls.Class.extend({
         this.empty_callback = callback;
     }
 });
+
+export default Area;

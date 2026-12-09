@@ -1,16 +1,15 @@
-
 /* Simple JavaScript Inheritance
  * By John Resig http://ejohn.org/
  * MIT Licensed.
  */
 // Inspired by base2 and Prototype
 var initializing = false, fnTest = /xyz/.test(function(){xyz;}) ? /\b_super\b/ : /.*/;
-    
+
 // The base Class implementation (does nothing)
-Class = function() {};
+var Class = function() {};
 
 // Create a new Class that inherits from this class
-Class.extend = function(prop) {
+Class.extend = function extend(prop) {
     var _super = this.prototype;
     
     // Instantiate a base class (but only create the instance,
@@ -44,7 +43,7 @@ Class.extend = function(prop) {
     }
     
     // The dummy class constructor
-    Class = function () {
+    function Class() {
         // All construction is actually done in the init method
         if ( !initializing && this.init )
             this.init.apply(this, arguments);
@@ -57,12 +56,9 @@ Class.extend = function(prop) {
     Class.constructor = Class;
     
     // And make this class extendable
-    Class.extend = arguments.callee;
+    Class.extend = extend;
     
     return Class;
 };
 
-if(!(typeof exports === 'undefined')) {
-    exports.Class = Class;
-}
-
+export default Class;

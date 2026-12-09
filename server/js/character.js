@@ -1,11 +1,10 @@
 
-var cls = require("./lib/class"),
-    Messages = require("./message"),
-    Utils = require("./utils"),
-    Properties = require("./properties"),
-    Types = require("../../shared/js/gametypes");
+import Entity from "./entity.js";
+import Messages from "./message.js";
+import Utils from "./utils.js";
+import log from "./log.js";
 
-module.exports = Character = Entity.extend({
+var Character = Entity.extend({
     init: function(id, type, kind, x, y) {
         this._super(id, type, kind, x, y);
         
@@ -92,3 +91,5 @@ module.exports = Character = Entity.extend({
         }
     }
 });
+
+export default Character;

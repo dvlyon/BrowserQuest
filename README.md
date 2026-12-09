@@ -4,10 +4,22 @@ BrowserQuest
 BrowserQuest is a HTML5/JavaScript multiplayer game experiment.
 
 
+Quick start
+-----------
+
+Requires Node.js 22 or later.
+
+    npm install
+    npm run server   # game server on port 8000
+    npm run dev      # client on http://localhost:5173/
+
+Other commands: `npm run build` (production client in `client-build/`) and `npm run export-maps` (regenerate the map files from the Tiled source).
+
+
 Documentation
 -------------
 
-Documentation is located in client and server directories.
+Documentation is located in the client, server and tools/maps directories.
 
 
 License

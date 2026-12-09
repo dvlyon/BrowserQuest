@@ -1,5 +1,7 @@
 
-Types = {
+import _ from 'underscore';
+
+const Types = {
     Messages: {
         HELLO: 0,
         WELCOME: 1,
@@ -312,6 +314,4 @@ Types.getMessageTypeAsString = function(type) {
     return typeName;
 };
 
-if(!(typeof exports === 'undefined')) {
-    module.exports = Types;
-}
+export default Types;
