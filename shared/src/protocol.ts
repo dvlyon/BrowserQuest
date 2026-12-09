@@ -30,8 +30,6 @@ export type AggroMessage = [type: M["AGGRO"], mobId: number];
 export type AttackRequest = [type: M["ATTACK"], targetId: number];
 /** The player landed a hit on a mob. */
 export type HitMessage = [type: M["HIT"], mobId: number];
-/** The player was hit by a mob. */
-export type HurtMessage = [type: M["HURT"], mobId: number];
 export type LootMessage = [type: M["LOOT"], itemId: number];
 export type TeleportRequest = [type: M["TELEPORT"], x: number, y: number];
 export type OpenMessage = [type: M["OPEN"], chestId: number];
@@ -47,7 +45,6 @@ export type ClientMessage =
     | AggroMessage
     | AttackRequest
     | HitMessage
-    | HurtMessage
     | LootMessage
     | TeleportRequest
     | OpenMessage

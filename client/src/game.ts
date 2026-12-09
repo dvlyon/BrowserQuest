@@ -803,10 +803,6 @@ class Game {
                     if(character instanceof Player && this.camera.isVisible(character)) {
                         this.audioManager.playSound("hit"+Math.floor(Math.random()*2+1));
                     }
-                    
-                    if(character.hasTarget() && character.target!.id === this.playerId && this.player && !this.player.invincible) {
-                        this.client.sendHurt(character);
-                    }
                 }
             } else {
                 if(character.hasTarget()

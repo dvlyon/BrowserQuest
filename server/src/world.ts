@@ -10,7 +10,8 @@ import Npc from "./npc.ts";
 import Player from "./player.ts";
 import * as Messages from "./message.ts";
 import { getMobProperties } from "./properties.ts";
-import { random } from "./utils.ts";
+import * as Formulas from "./formulas.ts";
+import { distanceTo, random } from "./utils.ts";
 import { Entities, getKindAsString, getKindFromString, isItem, isMob, isNpc } from "../../shared/src/gametypes.ts";
 import type { ServerMessage } from "../../shared/src/protocol.ts";
 import type Entity from "./entity.ts";
@@ -94,14 +95,12 @@ export default class World {
                 const target = mob.target === null ? undefined : this.getEntityById(mob.target);
 
                 if(target) {
-                    const pos = this.findPositionNextTo(mob, target);
-
-                    if(mob.distanceToSpawningPoint(pos.x, pos.y) > 50) {
+                    if(mob.distanceToSpawningPoint(target.x, target.y) > 50) {
                         mob.clearTarget();
                         mob.forgetEveryone();
                         player.removeAttacker(mob);
                     } else {
-                        this.moveEntity(mob, pos.x, pos.y);
+                        this.moveMobNextTo(mob, target);
                     }
                 }
             });
@@ -142,9 +141,47 @@ export default class World {
             const target = this.getEntityById(attacker.target);
 
             if(target) {
-                const pos = this.findPositionNextTo(attacker, target);
+                this.moveMobNextTo(attacker, target);
+            }
+        }
+    }
 
-                this.moveEntity(attacker, pos.x, pos.y);
+    /**
+     * Puts a mob next to its target. Its clients see it walk there, so it only
+     * hits once it had the time to.
+     */
+    private moveMobNextTo(mob: Mob, target: Entity): void {
+        if(distanceTo(mob.x, mob.y, target.x, target.y) === 1) {
+            return;
+        }
+        const pos = this.findPositionNextTo(mob, target);
+        const steps = Math.abs(pos.x - mob.x) + Math.abs(pos.y - mob.y);
+
+        mob.delayAttackByWalk(steps, performance.now());
+        this.moveEntity(mob, pos.x, pos.y);
+    }
+
+    /**
+     * Lets every mob which stands next to its target hit it. Mobs hit on the
+     * server's clock: what a client says or keeps quiet about changes nothing.
+     */
+    private handleMobAttacks(): void {
+        const now = performance.now();
+
+        for(const id in this.mobs) {
+            const mob = this.mobs[id]!;
+
+            if(!mob.canAttack(now)) {
+                continue;
+            }
+            const target = this.entities[mob.target!];
+
+            // A player on its way somewhere is not hit: its attackers are still chasing it.
+            if(target instanceof Player && !target.isDead && !target.isInvincible && target.hasArrived()
+            && distanceTo(mob.x, mob.y, target.x, target.y) <= 1) {
+                mob.restAfterAttack(now);
+                target.receiveDamage(Formulas.dmg(mob.weaponLevel, target.armorLevel));
+                this.handleHurtEntity(target);
             }
         }
     }
@@ -204,6 +241,7 @@ export default class World {
         let updateCount = 0;
 
         setInterval(() => {
+            this.handleMobAttacks();
             this.processGroups();
             this.processQueues();
 

@@ -591,11 +591,6 @@ class GameClient {
                           mob.id as number]);
     }
 
-    sendHurt(mob: Entity): void {
-        this.sendMessage([Types.Messages.HURT,
-                          mob.id as number]);
-    }
-
     sendChat(text: string): void {
         this.sendMessage([Types.Messages.CHAT,
                           text]);

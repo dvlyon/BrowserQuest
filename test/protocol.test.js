@@ -112,6 +112,24 @@ describe('game server protocol', () => {
         await sleep((Math.abs(mob.x - player.position[0]) + Math.abs(mob.y - player.position[1])) * 120);
     }
 
+    // Four areas around the hub tile hold three rats each (see FIRST_RAT_ID for their ids).
+    const RATS_AROUND_HUB = [0, 1, 2, 3].flatMap((area) => [0, 1, 2].map((i) => 1020 + area * 100 + i));
+
+    /**
+     * Gets the player killed: from the hub tile, where it must be, it draws the
+     * rats around onto itself and waits. Resolves with its last health.
+     */
+    async function die(player) {
+        let health = player.hitPoints;
+
+        await arrive(player);
+        RATS_AROUND_HUB.forEach((id) => player.send([M.AGGRO, id]));
+        while(health > 0) {
+            health = (await player.nextOfType(M.HEALTH, 30000))[1];
+        }
+        return health;
+    }
+
     /** Resolves with true when no message of the type arrives in the given time. */
     function nothingOfType(client, type, timeout = 300) {
         return client.nextOfType(type, timeout).then(() => false, () => true);
@@ -393,13 +411,9 @@ describe('game server protocol', () => {
 
         test('a player hurt to death can enter the game again', async () => {
             const player = await join();
-            let health = player.hitPoints;
 
-            for(let i = 0; i < 100 && health > 0; i += 1) {
-                player.send([M.HURT, FIRST_RAT_ID + 2]);
-                health = (await player.nextOfType(M.HEALTH))[1];
-            }
-            assert.ok(health <= 0, 'player should be dead');
+            await walkTo(player, TILES.hub);
+            assert.ok(await die(player) <= 0, 'player should be dead');
 
             // A dead player is no longer in the world...
             const witness = await join('witness');
@@ -416,12 +430,34 @@ describe('game server protocol', () => {
             assert.deepEqual(await server.status(), [2, 0]);
         });
 
-        test('being hurt by a mob reports the remaining health', async () => {
+        test('a mob hits the player it is after, without the client saying so', async () => {
             const player = await join();
 
-            player.send([M.HURT, FIRST_RAT_ID + 1]);
-            const health = await player.nextOfType(M.HEALTH);
-            assert.ok(health[1] <= player.hitPoints);
+            // The rats of area 2 roam around the hub.
+            await walkTo(player, TILES.hub);
+            await arrive(player);
+            [1220, 1221, 1222].forEach((id) => player.send([M.AGGRO, id]));
+
+            const [, health, isRegen] = await player.nextOfType(M.HEALTH, 15000);
+            assert.ok(health < player.hitPoints, `health should be under ${player.hitPoints}, got ${health}`);
+            assert.ok(!isRegen);
+        });
+
+        test('a mob has to walk to the player before it hits', async () => {
+            const player = await join();
+
+            // The first rats are some 20 tiles west of the hub: 7 s at their pace.
+            await walkTo(player, TILES.hub);
+            await arrive(player);
+            player.send([M.AGGRO, FIRST_RAT_ID + 2]);
+            assert.ok(await nothingOfType(player, M.HEALTH, 2000), 'the rat should not have hit yet');
+        });
+
+        test('a client can no longer report its own damage', async () => {
+            const player = await join();
+
+            player.send([9, FIRST_RAT_ID]); // 9 was HURT
+            await player.waitForClose();
         });
     });
 
@@ -599,14 +635,9 @@ describe('game server protocol', () => {
             assert.deepEqual([position.x, position.y], TILES.door);
         });
 
-        /** Hurts the player to death, enters the game again and resolves with where it starts. */
+        /** Gets the player killed from the hub, enters the game again and resolves with where it starts. */
         async function respawn(player) {
-            let health = player.hitPoints;
-
-            for(let i = 0; i < 100 && health > 0; i += 1) {
-                player.send([M.HURT, FIRST_RAT_ID + 2]);
-                health = (await player.nextOfType(M.HEALTH))[1];
-            }
+            await die(player);
             player.send([M.HELLO, 'tester', E.CLOTHARMOR, E.SWORD1]);
 
             const [, , , x, y] = await player.nextOfType(M.WELCOME);
@@ -624,6 +655,7 @@ describe('game server protocol', () => {
             player.send([M.CHECK, 11]);
             player.send([M.CHECK, 8]);
 
+            await walkTo(player, TILES.north, TILES.hub);
             const [x, y] = await respawn(player);
             assert.ok(x >= 13 && x <= 72 && y >= 208 && y <= 236, `(${x}, ${y}) should be in the village`);
         });
@@ -634,6 +666,7 @@ describe('game server protocol', () => {
             await walkTo(player, TILES.hub, TILES.north, [44, 196], [44, 186]);
             player.send([M.CHECK, 8]);
 
+            await walkTo(player, [44, 196], TILES.north, TILES.hub);
             const position = await respawn(player);
             assert.ok(isInCheckpoint8(position), `(${position}) should be in checkpoint 8`);
         });
