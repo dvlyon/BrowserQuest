@@ -24,7 +24,7 @@ Configuration
 The server settings (port, number of worlds, number of players per world, etc.) can be configured.
 Copy `config_local.json-dist` to a new `config_local.json` file, then edit it. The server will use this file instead of the default `config.json`.
 
-These settings are optional, and protect the server from the network:
+These settings are optional, and protect the server from the network. The three limits are whole numbers of at least 1; any other value is ignored, with an error in the log, and the default applies:
 
 | Setting | Default | What it does |
 | --- | --- | --- |

@@ -107,6 +107,17 @@ describe('what the server accepts from the network', () => {
         await player.waitForClose();
     });
 
+    test('a limit which would let nothing through is ignored, and said to be', async () => {
+        server = await startServer({ max_messages_per_second: 0.2, max_connections_per_address: 0 });
+
+        const player = await join();
+        await player.nextOfType(M.WELCOME);
+        player.send([M.ZONE]);
+        await assert.rejects(player.waitForClose(300), /not closed/);
+        assert.match(server.output(), /Ignoring max_messages_per_second.*0\.2 \(using 30\)/);
+        assert.match(server.output(), /Ignoring max_connections_per_address.*0 \(using 20\)/);
+    });
+
     test('a message far longer than any real one closes the connection', async () => {
         server = await startServer();
 

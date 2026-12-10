@@ -115,10 +115,12 @@ function main(config: Config): void {
     for(const name of Object.keys(DEFAULT_LIMITS) as (keyof typeof DEFAULT_LIMITS)[]) {
         const value = config[name];
 
-        if(typeof value === "number" && value > 0) {
+        // A limit below one would let nothing through.
+        if(typeof value === "number" && Number.isInteger(value) && value >= 1) {
             limits[name] = value;
         } else if(value !== undefined) {
-            log.error("Ignoring " + name + ", which must be a positive number: " + value);
+            log.error("Ignoring " + name + ", which must be a whole number of at least 1: " + value
+                      + " (using " + limits[name] + ")");
         }
     }
 
