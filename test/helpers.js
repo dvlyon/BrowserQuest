@@ -35,6 +35,10 @@ async function spawnServer(overrides) {
         metrics_enabled: false,
         // Each server keeps its characters in its own directory, which goes away with it.
         database_filepath: path.join(dir, 'characters.sqlite'),
+        // The tests all come from one address, and send faster than a player does.
+        max_connections_per_address: 1000,
+        max_messages_per_second: 1000,
+        max_new_characters_per_hour: 100000,
         ...overrides
     };
 
@@ -64,6 +68,11 @@ export async function startServer(overrides = {}) {
         httpUrl: `http://127.0.0.1:${port}`,
         wsUrl: `ws://127.0.0.1:${port}`,
         output,
+        /** Sends a signal to the server, and resolves with its exit code. */
+        async signal(name) {
+            child.kill(name);
+            return exited;
+        },
         async status() {
             const response = await fetch(`${server.httpUrl}/status`);
             return response.json();
@@ -122,11 +131,17 @@ export async function runServerToExit(overrides = {}, timeout = DEFAULT_TIMEOUT)
  * flattened so that tests only ever see individual messages.
  */
 export class Client {
-    constructor(url) {
-        this.socket = new WebSocket(url);
+    constructor(url, options) {
+        this.socket = new WebSocket(url, options);
         this.messages = [];
         this.waiters = [];
+        // Resolves with the close code: 1006 when the connection was refused or cut.
         this.closed = new Promise((resolve) => this.socket.once('close', resolve));
+        /** Resolves with the HTTP status when the server refuses the connection. */
+        this.refused = new Promise((resolve) => this.socket.once('unexpected-response', (request, response) => {
+            resolve(response.statusCode);
+            request.destroy();
+        }));
         this.socket.on('error', () => {});
         this.socket.on('message', (data) => {
             const text = data.toString();

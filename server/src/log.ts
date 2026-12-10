@@ -15,9 +15,12 @@ const levels = {
 type LevelName = keyof typeof levels;
 
 export type LogLevel = "error" | "info" | "debug";
+/** "text" is for people to read; "json" is one JSON object per line, for a log collector. */
+export type LogFormat = "text" | "json";
 
 export class Log {
     private level: number = levels.INFO;
+    private format: LogFormat = "text";
 
     constructor(level: LogLevel = "info") {
         this.setLevel(level);
@@ -27,11 +30,21 @@ export class Log {
         this.level = levels[level.toUpperCase() as LevelName] ?? levels.INFO;
     }
 
+    setFormat(format: LogFormat): void {
+        this.format = format;
+    }
+
     private log(levelName: LevelName, args: unknown[]): void {
         if(levels[levelName] <= this.level) {
             const out = (levels[levelName] <= levels.ERROR) ? console.error : console.log;
+            const time = new Date().toISOString();
+            const message = args.join(' ');
 
-            out('[' + new Date().toISOString() + '] ' + levelName + ' ' + args.join(' '));
+            if(this.format === "json") {
+                out(JSON.stringify({ time, level: levelName.toLowerCase(), message }));
+            } else {
+                out('[' + time + '] ' + levelName + ' ' + message);
+            }
         }
     }
 
