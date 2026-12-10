@@ -8,6 +8,11 @@ export interface StoredPlayer {
     armor: string;
     /** Data URL of the player's avatar. */
     image: string;
+    /**
+     * The secret the server gave with the character, which gives access to it.
+     * Empty until the server has given one.
+     */
+    token: string;
 }
 
 export interface StoredAchievements {
@@ -75,6 +80,10 @@ class Storage {
         && achievements
         && Array.isArray(achievements.unlocked)
         && counters.every((counter) => typeof achievements[counter] === "number")) {
+            // Data saved before the server kept the characters has no token.
+            if(typeof player.token !== "string") {
+                player.token = "";
+            }
             return data as StorageData;
         }
         return null;
@@ -87,7 +96,8 @@ class Storage {
                 name: "",
                 weapon: "",
                 armor: "",
-                image: ""
+                image: "",
+                token: ""
             },
             achievements: {
                 unlocked: [],
@@ -130,6 +140,11 @@ class Storage {
     
     setPlayerName(name: string): void {
         this.data.player.name = name;
+        this.save();
+    }
+
+    setPlayerToken(token: string): void {
+        this.data.player.token = token;
         this.save();
     }
 

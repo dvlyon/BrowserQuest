@@ -4,7 +4,7 @@ import type { ClientMessage } from '../../shared/src/protocol.ts';
 
 /** Expected parameters of each fixed-length client message: 'n' for a number, 's' for a string. */
 const formats: Record<number, ('n' | 's')[]> = {
-    [Messages.HELLO]: ['s', 'n', 'n'],
+    [Messages.HELLO]: ['s', 's'],
     [Messages.MOVE]: ['n', 'n'],
     [Messages.LOOTMOVE]: ['n', 'n', 'n'],
     [Messages.ATTACK]: ['n'],

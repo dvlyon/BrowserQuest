@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { WebsocketServer } from './ws.ts';
 import World from './world.ts';
 import Player from './player.ts';
+import CharacterStore, { IN_MEMORY } from './characters.ts';
 import log from './log.ts';
 import type { LogLevel } from './log.ts';
 
@@ -15,7 +16,11 @@ interface Config {
     nb_worlds: number;
     map_filepath: string;
     metrics_enabled?: boolean;
+    /** SQLite file where the characters are kept, or ":memory:" to forget them when the server stops. */
+    database_filepath?: string;
 }
+
+const DEFAULT_DATABASE_FILEPATH = './server/data/characters.sqlite';
 
 // Root of the repository (the directory containing server/ and shared/)
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -56,6 +61,11 @@ function main(config: Config): void {
         log.error("metrics_enabled is set, but memcached metrics are no longer supported: ignoring it.");
     }
 
+    const databasePath = config.database_filepath ?? DEFAULT_DATABASE_FILEPATH;
+    const characters = new CharacterStore(databasePath === IN_MEMORY ? IN_MEMORY : path.resolve(databasePath));
+
+    log.info("Characters are kept in " + databasePath);
+
     const server = new WebsocketServer(config.port);
 
     server.onConnect((connection) => {
@@ -64,7 +74,7 @@ function main(config: Config): void {
 
         if(world) {
             world.updatePopulation();
-            world.handlePlayerConnect(new Player(connection, world));
+            world.handlePlayerConnect(new Player(connection, world, characters));
         } else {
             connection.close("All worlds are full");
         }

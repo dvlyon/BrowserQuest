@@ -61,13 +61,19 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
         }
     });
 
-    game.client.onWelcome((id: number, name: string, x: number, y: number, hp: number) => {
+    game.client.onWelcome((id: number, name: string, x: number, y: number, hp: number,
+                          armor: number, weapon: number, token: string) => {
         log.info("Received player ID from server : "+ id);
         game.player!.id = id;
         game.playerId = id;
         // Always accept name received from the server which will
         // sanitize and shorten names exceeding the allowed length.
         game.player!.name = name;
+        // The server keeps the character, and tells what it wears and holds.
+        game.player!.setSpriteName(Types.getKindAsString(armor) ?? "clotharmor");
+        game.player!.setWeaponName(Types.getKindAsString(weapon) ?? "sword1");
+        game.player!.setSprite(game.spriteLoader.sprites[game.player!.getSpriteName()]);
+        game.player!.idle();
         game.player!.setGridPosition(x, y);
         game.player!.setMaxHitPoints(hp);
     
@@ -85,14 +91,17 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
     
         if(!game.storage.hasAlreadyPlayed()) {
             game.storage.initPlayer(game.player!.name);
-            game.storage.savePlayer(game.renderer.getPlayerImage(),
-                                    game.player!.getSpriteName(),
-                                    game.player!.getWeaponName()!);
             game.showNotification("Welcome to BrowserQuest!");
         } else {
             game.showNotification("Welcome back to BrowserQuest!");
             game.storage.setPlayerName(name);
         }
+        if(token !== "") {
+            game.storage.setPlayerToken(token);
+        }
+        game.storage.savePlayer(game.renderer.getPlayerImage(),
+                                game.player!.getSpriteName(),
+                                game.player!.getWeaponName()!);
 
         registerPlayerEvents(game);
 

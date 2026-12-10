@@ -6,6 +6,7 @@ import * as Formulas from "./formulas.ts";
 import * as Properties from "./properties.ts";
 import { check } from "./format.ts";
 import Travel from "./travel.ts";
+import { MAX_TOKEN_LENGTH } from "./characters.ts";
 import { distanceTo, sanitize } from "./utils.ts";
 import log from "./log.ts";
 import {
@@ -13,6 +14,8 @@ import {
     isArmor, isHealingItem, isItem, isWeapon
 } from "../../shared/src/gametypes.ts";
 import type { ClientMessage, ServerMessage } from "../../shared/src/protocol.ts";
+import type CharacterStore from "./characters.ts";
+import type { Character as StoredCharacter } from "./characters.ts";
 import type Checkpoint from "./checkpoint.ts";
 import type Entity from "./entity.ts";
 import type { EntityState } from "./entity.ts";
@@ -48,6 +51,15 @@ const CHECKPOINT_RANGE = 4;
 export default class Player extends Character {
     private readonly server: World;
     private readonly connection: WebsocketConnection;
+    private readonly characters: CharacterStore;
+    /** What is kept of this player between two visits, once it has said HELLO. */
+    private stored: StoredCharacter | null = null;
+    /** Whether the same character started playing on another connection, which now owns it. */
+    private isReplaced = false;
+    private readonly endSession = (): void => {
+        this.isReplaced = true;
+        this.connection.close("Character " + this.name + " is now played on another connection");
+    };
 
     name = "";
     armor = 0;
@@ -73,11 +85,12 @@ export default class Player extends Character {
     private broadcastzone_callback: BroadcastCallback | null = null;
     private requestpos_callback: (() => Position) | null = null;
 
-    constructor(connection: WebsocketConnection, worldServer: World) {
+    constructor(connection: WebsocketConnection, worldServer: World, characters: CharacterStore) {
         super(connection.id, "player", Entities.WARRIOR, 0, 0);
 
         this.server = worldServer;
         this.connection = connection;
+        this.characters = characters;
 
         this.connection.listen((message) => {
             const action = Number(message[0]);
@@ -104,6 +117,9 @@ export default class Player extends Character {
         this.connection.onClose(() => {
             this.stopFirepotion();
             clearTimeout(this.disconnectTimeout);
+            if(this.stored) {
+                this.characters.endSession(this.stored.id, this.endSession);
+            }
             this.exit_callback?.();
         });
 
@@ -113,23 +129,39 @@ export default class Player extends Character {
     private handleMessage(message: ClientMessage): void {
         switch(message[0]) {
             case M.HELLO: {
-                const [, rawName, armor, weapon] = message;
+                const [, rawName, token] = message;
+                let newToken = "";
 
-                if(!isArmor(armor) || !isWeapon(weapon)) {
-                    this.connection.close("Invalid equipment in handshake message: "+message);
+                if(token.length > MAX_TOKEN_LENGTH) {
+                    this.connection.close("Invalid token in handshake message");
                     return;
                 }
 
-                const name = sanitize(rawName);
+                // A player which died says HELLO again, and stays who it was.
+                if(!this.stored) {
+                    let stored = this.characters.find(token);
 
-                // If name was cleared by the sanitizer, give a default name.
-                // Always ensure that the name is not longer than a maximum length.
-                // (also enforced by the maxlength attribute of the name input element).
-                this.name = (name === "") ? "lorem ipsum" : name.substring(0, 15);
+                    if(!stored) {
+                        const name = sanitize(rawName);
+
+                        // If name was cleared by the sanitizer, give a default name.
+                        // Always ensure that the name is not longer than a maximum length.
+                        // (also enforced by the maxlength attribute of the name input element).
+                        ({ character: stored, token: newToken } = this.characters.create(
+                            (name === "") ? "lorem ipsum" : name.substring(0, 15)));
+                    }
+                    this.stored = stored;
+                    this.characters.startSession(stored.id, this.endSession);
+
+                    this.name = stored.name;
+                    this.equipArmor(stored.armor);
+                    this.equipWeapon(stored.weapon);
+                    this.lastCheckpoint = (stored.checkpoint === null)
+                        ? null
+                        : this.server.map.getCheckpoint(stored.checkpoint) ?? null;
+                }
 
                 this.kind = Entities.WARRIOR;
-                this.equipArmor(armor);
-                this.equipWeapon(weapon);
                 this.updateHitPoints();
                 this.updatePosition();
                 this.travel.reset(this.x, this.y);
@@ -138,7 +170,8 @@ export default class Player extends Character {
                 this.server.addPlayer(this);
                 this.server.handlePlayerEnter(this);
 
-                this.send([M.WELCOME, this.id, this.name, this.x, this.y, this.hitPoints]);
+                this.send([M.WELCOME, this.id, this.name, this.x, this.y, this.hitPoints,
+                           this.armor, this.weapon, newToken]);
                 this.hasEnteredGame = true;
                 this.isDead = false;
                 break;
@@ -271,6 +304,7 @@ export default class Player extends Character {
                 if(checkpoint && this.travel.passesNear(checkpoint.x, checkpoint.y, checkpoint.width,
                                                         checkpoint.height, CHECKPOINT_RANGE)) {
                     this.lastCheckpoint = checkpoint;
+                    this.save();
                 }
                 break;
             }
@@ -470,6 +504,17 @@ export default class Player extends Character {
             this.send(new Messages.HitPoints(this.maxHitPoints).serialize());
         } else if(isWeapon(item.kind)) {
             this.equipWeapon(item.kind);
+        }
+        this.save();
+    }
+
+    /** Writes down what the player keeps between two visits. It changes rarely: on new equipment or a checkpoint. */
+    private save(): void {
+        if(this.stored && !this.isReplaced) {
+            this.stored.armor = this.armor;
+            this.stored.weapon = this.weapon;
+            this.stored.checkpoint = this.lastCheckpoint?.id ?? null;
+            this.characters.save(this.stored);
         }
     }
 
