@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, test } from 'node:test';
 import Types from '../shared/src/gametypes.ts';
-import { Client, eventually, runServerToExit, startServer } from './helpers.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Client, eventually, rootDir, runServerToExit, startServer } from './helpers.js';
 
 const M = Types.Messages;
 const E = Types.Entities;
@@ -53,16 +56,20 @@ describe('game server protocol', () => {
         return client;
     }
 
-    /** Connects and completes the go / HELLO / WELCOME handshake. */
-    async function join(name = 'tester', armor = E.CLOTHARMOR, weapon = E.SWORD1) {
+    /**
+     * Connects and completes the go / HELLO / WELCOME handshake: with a new
+     * character, or with the one the token gives access to.
+     */
+    async function join(name = 'tester', token = '') {
         const client = connect();
 
         await client.next((m) => m === 'go', '"go"');
-        client.send([M.HELLO, name, armor, weapon]);
+        client.send([M.HELLO, name, token]);
 
-        const [, id, welcomedName, x, y, hitPoints] = await client.nextOfType(M.WELCOME);
+        const [, id, welcomedName, x, y, hitPoints, armor, weapon, newToken] = await client.nextOfType(M.WELCOME);
         // position and arrivalTime follow the player as walkTo() moves it.
-        return Object.assign(client, { id, name: welcomedName, x, y, hitPoints,
+        return Object.assign(client, { id, name: welcomedName, x, y, hitPoints, armor, weapon,
+                                       token: newToken || token, newToken,
                                        position: [x, y], arrivalTime: Date.now() });
     }
 
@@ -164,9 +171,12 @@ describe('game server protocol', () => {
             assert.ok(player.y >= 208 && player.y <= 237, `y = ${player.y}`);
         });
 
-        test('hit points depend on the armor', async () => {
-            const player = await join('tank', E.GOLDENARMOR, E.SWORD1);
-            assert.ok(player.hitPoints > 80);
+        test('a new character has the starting equipment, and a token to play it again', async () => {
+            const player = await join();
+
+            assert.equal(player.armor, E.CLOTHARMOR);
+            assert.equal(player.weapon, E.SWORD1);
+            assert.match(player.newToken, /^[\w-]{32}$/);
         });
 
         test('name is stripped of markup and truncated to 15 characters', async () => {
@@ -220,7 +230,7 @@ describe('game server protocol', () => {
 
         test('a second HELLO closes the connection', async () => {
             const player = await join();
-            player.send([M.HELLO, 'again', E.CLOTHARMOR, E.SWORD1]);
+            player.send([M.HELLO, 'again', player.token]);
             await player.waitForClose();
         });
 
@@ -248,14 +258,20 @@ describe('game server protocol', () => {
             await wrongType.waitForClose();
         });
 
-        test('a HELLO with equipment which is not an armor and a weapon closes the connection', async () => {
-            for(const [armor, weapon] of [[E.SWORD1, E.SWORD1], [E.CLOTHARMOR, E.RAT], [999, E.SWORD1]]) {
-                const client = connect();
+        test('a client can no longer say which equipment it has: such a HELLO closes the connection', async () => {
+            const client = connect();
 
-                await client.next((m) => m === 'go');
-                client.send([M.HELLO, 'cheater', armor, weapon]);
-                await client.waitForClose();
-            }
+            await client.next((m) => m === 'go');
+            client.send([M.HELLO, 'cheater', E.GOLDENARMOR, E.GOLDENSWORD]);
+            await client.waitForClose();
+        });
+
+        test('a HELLO with a token longer than any the server gives closes the connection', async () => {
+            const client = connect();
+
+            await client.next((m) => m === 'go');
+            client.send([M.HELLO, 'tester', 'x'.repeat(65)]);
+            await client.waitForClose();
         });
 
         test('a message type sent as a string closes the connection', async () => {
@@ -421,10 +437,10 @@ describe('game server protocol', () => {
                                               'spawn of the dead player', 200), /Timed out/);
 
             // ...until it says HELLO again, on the same connection.
-            player.send([M.HELLO, 'phoenix', E.CLOTHARMOR, E.SWORD1]);
+            player.send([M.HELLO, 'phoenix', player.token]);
             const welcome = await player.nextOfType(M.WELCOME);
             assert.equal(welcome[1], player.id);
-            assert.equal(welcome[2], 'phoenix');
+            assert.equal(welcome[2], 'tester', 'it stays who it was');
             assert.equal(welcome[5], 80);
             assert.deepEqual(await server.status(), [2, 0]);
         });
@@ -671,7 +687,7 @@ describe('game server protocol', () => {
         /** Gets the player killed, starting from the hub, enters the game again and resolves with where it starts. */
         async function respawn(player) {
             await die(player);
-            player.send([M.HELLO, 'tester', E.CLOTHARMOR, E.SWORD1]);
+            player.send([M.HELLO, 'tester', player.token]);
 
             const [, , , x, y] = await player.nextOfType(M.WELCOME);
             return [x, y];
@@ -702,6 +718,76 @@ describe('game server protocol', () => {
             await walkTo(player, [44, 196], TILES.north, TILES.hub);
             const position = await respawn(player);
             assert.ok(isInCheckpoint8(position), `(${position}) should be in checkpoint 8`);
+
+            // The checkpoint is kept with the character: it is where it comes back another day.
+            await player.close();
+            const back = await join('tester', player.token);
+            assert.ok(isInCheckpoint8([back.x, back.y]), `(${back.x}, ${back.y}) should be in checkpoint 8`);
+        });
+    });
+
+    describe('characters', () => {
+        test('the token gives the character back, whatever name is sent with it', async () => {
+            const alice = await join('alice');
+            await alice.close();
+
+            const back = await join('mallory', alice.token);
+            assert.equal(back.name, 'alice');
+            assert.equal(back.newToken, '', 'the token is still the right one');
+        });
+
+        test('a token the server does not know starts a new character, with a new token', async () => {
+            const player = await join('bob', 'not-a-token-the-server-gave');
+
+            assert.equal(player.name, 'bob');
+            assert.match(player.newToken, /^[\w-]{32}$/);
+        });
+
+        test('each new character gets its own token', async () => {
+            const players = await Promise.all([join('one'), join('two')]);
+
+            assert.notEqual(players[0].token, players[1].token);
+        });
+
+        test('a character is played in one place at a time: the earlier connection is closed', async () => {
+            const first = await join('alice');
+            const second = await join('alice', first.token);
+
+            await first.waitForClose();
+            await eventually(async () => (await server.status())[0] === 1, 'the earlier player to leave');
+            // The later one plays on.
+            const position = await whereIs(second, second.id);
+            assert.deepEqual([position.x, position.y], [second.x, second.y]);
+        });
+
+        test('equipment picked up is kept with the character', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub, TILES.north);
+            await arrive(player);
+            player.send([M.ZONE]);
+
+            // The sword comes back 30 seconds after an earlier test took it.
+            const isSword = (m) => Array.isArray(m) && m[0] === M.SPAWN && m[2] === E.SWORD2
+                                   && m[3] === TILES.sword[0] && m[4] === TILES.sword[1];
+            let sword;
+            await eventually(async () => {
+                player.send([M.WHO, ...Array.from({ length: 400 }, (_, n) => Number('9' + n))]);
+                sword = await player.next(isSword, 'spawn of the sword', 1000).catch(() => undefined);
+                return sword !== undefined;
+            }, 'the sword to lie on its tile', 40000);
+
+            player.send([M.LOOTMOVE, ...TILES.sword, sword[1]]);
+            await sleep(7 * 120);
+            player.send([M.LOOT, sword[1]]);
+            player.send([M.WHO, player.id]);
+            await player.next((m) => Array.isArray(m) && m[0] === M.SPAWN && m[1] === player.id && m[8] === E.SWORD2,
+                              'the player holding the sword');
+            await player.close();
+
+            const back = await join('tester', player.token);
+            assert.equal(back.weapon, E.SWORD2);
+            assert.equal(back.armor, E.CLOTHARMOR);
         });
     });
 });
@@ -731,7 +817,7 @@ describe('server capacity', () => {
 
         try {
             await first.next((m) => m === 'go');
-            first.send([M.HELLO, 'first', E.CLOTHARMOR, E.SWORD1]);
+            first.send([M.HELLO, 'first', '']);
             await first.nextOfType(M.WELCOME);
 
             // A world only counts players who completed the handshake.
@@ -745,5 +831,53 @@ describe('server capacity', () => {
             }
             await server.stop();
         }
+    });
+});
+
+describe('server restart', () => {
+    test('characters are still there when the server starts again', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'browserquest-characters-'));
+        const options = { database_filepath: path.join(dir, 'characters.sqlite') };
+
+        async function hello(server, token) {
+            const client = new Client(server.wsUrl);
+
+            try {
+                await client.next((m) => m === 'go');
+                client.send([M.HELLO, 'stranger', token]);
+                return await client.nextOfType(M.WELCOME);
+            } finally {
+                await client.close();
+            }
+        }
+
+        try {
+            let server = await startServer(options);
+            let token;
+
+            try {
+                token = (await hello(server, ''))[8];
+            } finally {
+                await server.stop();
+            }
+
+            server = await startServer(options);
+            try {
+                const welcome = await hello(server, token);
+
+                assert.equal(welcome[2], 'stranger');
+                assert.equal(welcome[8], '', 'the server should still know the token');
+            } finally {
+                await server.stop();
+            }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test('exits with an error when the character database cannot be opened', async () => {
+        const result = await runServerToExit({ database_filepath: path.join(rootDir, 'package.json', 'characters.sqlite') });
+
+        assert.notEqual(result.code, 0);
     });
 });

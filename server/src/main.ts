@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { WebsocketServer } from './ws.ts';
 import World from './world.ts';
 import Player from './player.ts';
+import CharacterStore, { IN_MEMORY } from './characters.ts';
 import log from './log.ts';
 import type { LogLevel } from './log.ts';
 
@@ -15,10 +16,19 @@ interface Config {
     nb_worlds: number;
     map_filepath: string;
     metrics_enabled?: boolean;
+    /** SQLite file where the characters are kept, or ":memory:" to forget them when the server stops. */
+    database_filepath?: string;
 }
 
 // Root of the repository (the directory containing server/ and shared/)
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/**
+ * Where the characters are kept when the configuration does not say. Unlike
+ * the paths of the configuration, it does not depend on the directory the
+ * server is started from: starting it from elsewhere must not lose the characters.
+ */
+const DEFAULT_DATABASE_FILEPATH = path.join(rootDir, 'server', 'data', 'characters.sqlite');
 
 /**
  * Paths found in the configuration (and the configuration paths themselves) are relative
@@ -56,6 +66,14 @@ function main(config: Config): void {
         log.error("metrics_enabled is set, but memcached metrics are no longer supported: ignoring it.");
     }
 
+    const configuredPath = config.database_filepath;
+    const databasePath = (configuredPath === undefined) ? DEFAULT_DATABASE_FILEPATH
+        : (configuredPath === IN_MEMORY) ? IN_MEMORY
+        : path.resolve(configuredPath);
+    const characters = new CharacterStore(databasePath);
+
+    log.info("Characters are kept in " + databasePath);
+
     const server = new WebsocketServer(config.port);
 
     server.onConnect((connection) => {
@@ -64,7 +82,7 @@ function main(config: Config): void {
 
         if(world) {
             world.updatePopulation();
-            world.handlePlayerConnect(new Player(connection, world));
+            world.handlePlayerConnect(new Player(connection, world, characters));
         } else {
             connection.close("All worlds are full");
         }

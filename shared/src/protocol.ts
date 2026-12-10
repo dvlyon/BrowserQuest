@@ -16,8 +16,11 @@ type M = typeof Messages;
 
 // ======= Client to server ========
 
-/** First message of a connection: name, armor kind, weapon kind. */
-export type HelloMessage = [type: M["HELLO"], name: string, armor: number, weapon: number];
+/**
+ * First message of a connection. The token is the one the server gave with the
+ * character to play, or "" to start a new character with this name.
+ */
+export type HelloMessage = [type: M["HELLO"], name: string, token: string];
 /** Asks for the SPAWN state of the listed entities. */
 export type WhoMessage = [type: M["WHO"], ...ids: number[]];
 /** The player crossed a zone boundary. */
@@ -49,7 +52,13 @@ export type ClientMessage =
 
 // ======= Server to client ========
 
-export type WelcomeMessage = [type: M["WELCOME"], id: number, name: string, x: number, y: number, hitPoints: number];
+/**
+ * The character the player enters the game with. The token is the secret to
+ * keep and send in later HELLO messages to play this character again; it is ""
+ * when the one the client sent is still the right one.
+ */
+export type WelcomeMessage = [type: M["WELCOME"], id: number, name: string, x: number, y: number, hitPoints: number,
+                              armor: number, weapon: number, token: string];
 /**
  * State of an entity. What follows the position depends on the entity:
  * - mobs: orientation, then the target id when there is one;

@@ -38,7 +38,8 @@ export type DispatchedCallback = (host: string, port: number) => void;
 /** The server sent "go": the handshake may start. */
 export type ConnectedCallback = () => void;
 export type DisconnectedCallback = (message: string) => void;
-export type WelcomeCallback = (id: number, name: string, x: number, y: number, hp: number) => void;
+export type WelcomeCallback = (id: number, name: string, x: number, y: number, hp: number,
+                               armor: number, weapon: number, token: string) => void;
 /** orientation is undefined for npcs; targetId is only set for a mob or a player with a target. */
 export type SpawnCharacterCallback = (entity: Character, x: number, y: number, orientation: Orientation | undefined, targetId: number | undefined) => void;
 export type SpawnItemCallback = (item: Item, x: number, y: number) => void;
@@ -254,10 +255,13 @@ class GameClient {
             name = data[2],
             x = data[3],
             y = data[4],
-            hp = data[5];
+            hp = data[5],
+            armor = data[6],
+            weapon = data[7],
+            token = data[8];
     
         if(this.welcome_callback) {
-            this.welcome_callback(id, name, x, y, hp);
+            this.welcome_callback(id, name, x, y, hp, armor, weapon, token);
         }
     }
 
@@ -556,11 +560,9 @@ class GameClient {
         this.blink_callback = callback;
     }
 
-    sendHello(player: Player): void {
-        this.sendMessage([Types.Messages.HELLO,
-                          player.name!,
-                          Types.getKindFromString(player.getSpriteName())!,
-                          Types.getKindFromString(player.getWeaponName()!)!]);
+    /** Asks to play the character the token gives access to, or a new one with this name when there is none. */
+    sendHello(player: Player, token: string): void {
+        this.sendMessage([Types.Messages.HELLO, player.name!, token]);
     }
 
     sendMove(x: number, y: number): void {

@@ -418,7 +418,7 @@ class Game {
      * @see GameClient.sendHello
      */
     sendHello(): void {
-        this.client.sendHello(this.player!);
+        this.client.sendHello(this.player!, this.storage.data.player.token);
     }
 
     getMouseGridPosition(): Position {

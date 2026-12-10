@@ -33,6 +33,8 @@ async function spawnServer(overrides) {
         nb_worlds: 2,
         map_filepath: './server/maps/world_server.json',
         metrics_enabled: false,
+        // Each server keeps its characters in its own directory, which goes away with it.
+        database_filepath: path.join(dir, 'characters.sqlite'),
         ...overrides
     };
 
