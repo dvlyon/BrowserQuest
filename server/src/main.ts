@@ -20,10 +20,15 @@ interface Config {
     database_filepath?: string;
 }
 
-const DEFAULT_DATABASE_FILEPATH = './server/data/characters.sqlite';
-
 // Root of the repository (the directory containing server/ and shared/)
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/**
+ * Where the characters are kept when the configuration does not say. Unlike
+ * the paths of the configuration, it does not depend on the directory the
+ * server is started from: starting it from elsewhere must not lose the characters.
+ */
+const DEFAULT_DATABASE_FILEPATH = path.join(rootDir, 'server', 'data', 'characters.sqlite');
 
 /**
  * Paths found in the configuration (and the configuration paths themselves) are relative
@@ -61,8 +66,11 @@ function main(config: Config): void {
         log.error("metrics_enabled is set, but memcached metrics are no longer supported: ignoring it.");
     }
 
-    const databasePath = config.database_filepath ?? DEFAULT_DATABASE_FILEPATH;
-    const characters = new CharacterStore(databasePath === IN_MEMORY ? IN_MEMORY : path.resolve(databasePath));
+    const configuredPath = config.database_filepath;
+    const databasePath = (configuredPath === undefined) ? DEFAULT_DATABASE_FILEPATH
+        : (configuredPath === IN_MEMORY) ? IN_MEMORY
+        : path.resolve(configuredPath);
+    const characters = new CharacterStore(databasePath);
 
     log.info("Characters are kept in " + databasePath);
 

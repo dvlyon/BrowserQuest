@@ -30,7 +30,7 @@ Note: the memcache-based metrics of the original server have been removed. `metr
 Characters
 ----------
 
-The server keeps each character (its name, armor, weapon and last checkpoint) in an SQLite file, through Node's built-in `node:sqlite`. The file is `server/data/characters.sqlite` by default; set `database_filepath` in the config file to put it elsewhere, or to `:memory:` to forget the characters when the server stops. Back this file up (with its `-wal` companion, or after stopping the server) to keep the characters.
+The server keeps each character (its name, armor, weapon and last checkpoint) in an SQLite file, through Node's built-in `node:sqlite`. The file is `server/data/characters.sqlite` by default; whichever directory the server is started from; set `database_filepath` in the config file to put it elsewhere (a relative path is taken from the directory the server is started from), or to `:memory:` to forget the characters when the server stops. Back this file up (with its `-wal` companion, or after stopping the server) to keep the characters.
 
 A character belongs to whoever holds its token: a random secret the server sends in WELCOME when it creates the character, which the client keeps in the browser's local storage and sends back in HELLO. A HELLO without a token, or with one the server does not know, starts a new character. The file only holds a hash of each token. There is no password and no way to recover a lost token: clearing the browser's storage loses the character. A character is played on one connection at a time; joining with its token closes the earlier connection.
 
