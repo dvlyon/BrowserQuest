@@ -6,6 +6,7 @@ import World from './world.ts';
 import Player from './player.ts';
 import CharacterStore, { IN_MEMORY } from './characters.ts';
 import log from './log.ts';
+import { WindowLimiter } from './ratelimit.ts';
 import type { LogLevel } from './log.ts';
 
 /** Shape of server/config.json. */
@@ -18,7 +19,28 @@ interface Config {
     metrics_enabled?: boolean;
     /** SQLite file where the characters are kept, or ":memory:" to forget them when the server stops. */
     database_filepath?: string;
+    /** "text" (the default) or "json": one JSON object per line. */
+    log_format?: string;
+    /** Origins of the pages allowed to connect. Any page is when this is not set. */
+    allowed_origins?: string[];
+    /** Whether a reverse proxy in front of the server tells the address of each client in X-Forwarded-For. */
+    trust_proxy?: boolean;
+    max_connections_per_address?: number;
+    max_messages_per_second?: number;
+    max_new_characters_per_hour?: number;
 }
+
+/** Limits which apply when the configuration does not say. */
+const DEFAULT_LIMITS = {
+    // Players behind the same router share an address.
+    max_connections_per_address: 20,
+    // A client sends a handful of messages per second at most.
+    max_messages_per_second: 30,
+    max_new_characters_per_hour: 30
+};
+
+/** How long a shutdown can take, in ms, before the process exits anyway. */
+const SHUTDOWN_TIMEOUT_MS = 5000;
 
 // Root of the repository (the directory containing server/ and shared/)
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -60,6 +82,12 @@ function main(config: Config): void {
         log.error("Unknown debug_level: " + config.debug_level + " (using \"info\")");
     }
 
+    if(config.log_format === "json") {
+        log.setFormat("json");
+    } else if(config.log_format !== undefined && config.log_format !== "text") {
+        log.error("Unknown log_format: " + config.log_format + " (using \"text\")");
+    }
+
     log.info("Starting BrowserQuest game server...");
 
     if(config.metrics_enabled) {
@@ -74,7 +102,37 @@ function main(config: Config): void {
 
     log.info("Characters are kept in " + databasePath);
 
-    const server = new WebsocketServer(config.port);
+    const origins: unknown = config.allowed_origins;
+
+    // A list which is not one would let through origins it was meant to keep out.
+    if(origins !== undefined && !(Array.isArray(origins) && origins.every((origin) => typeof origin === "string"))) {
+        log.error("allowed_origins must be a list of origins, such as [\"https://play.example.com\"].");
+        process.exit(1);
+    }
+
+    const limits = { ...DEFAULT_LIMITS };
+
+    for(const name of Object.keys(DEFAULT_LIMITS) as (keyof typeof DEFAULT_LIMITS)[]) {
+        const value = config[name];
+
+        if(typeof value === "number" && value > 0) {
+            limits[name] = value;
+        } else if(value !== undefined) {
+            log.error("Ignoring " + name + ", which must be a positive number: " + value);
+        }
+    }
+
+    const newCharacters = new WindowLimiter(limits.max_new_characters_per_hour, 60 * 60 * 1000);
+    const server = new WebsocketServer(config.port, {
+        allowedOrigins: config.allowed_origins,
+        maxConnectionsPerAddress: limits.max_connections_per_address,
+        maxMessagesPerSecond: limits.max_messages_per_second,
+        trustProxy: config.trust_proxy === true
+    });
+
+    if(!config.allowed_origins) {
+        log.info("allowed_origins is not set: pages of any site can connect.");
+    }
 
     server.onConnect((connection) => {
         // simply fill each world sequentially until they are full
@@ -82,7 +140,7 @@ function main(config: Config): void {
 
         if(world) {
             world.updatePopulation();
-            world.handlePlayerConnect(new Player(connection, world, characters));
+            world.handlePlayerConnect(new Player(connection, world, characters, newCharacters));
         } else {
             connection.close("All worlds are full");
         }
@@ -105,6 +163,32 @@ function main(config: Config): void {
     process.on('uncaughtException', (e) => {
         log.error('uncaughtException: ' + (e && e.stack ? e.stack : e));
     });
+
+    // What stops a server politely: SIGTERM from a process manager or a container, SIGINT from Ctrl+C.
+    let isShuttingDown = false;
+    const shutdown = (signal: string): void => {
+        if(isShuttingDown) {
+            return;
+        }
+        isShuttingDown = true;
+        log.info("Received " + signal + ": shutting down.");
+
+        // Whatever happens, the process does not outlive this.
+        setTimeout(() => {
+            log.error("Shutdown took too long: exiting anyway.");
+            process.exit(1);
+        }, SHUTDOWN_TIMEOUT_MS).unref();
+
+        void server.shutdown().then(() => {
+            // Characters are written as they change: nothing is left to save.
+            characters.close();
+            log.info("Server stopped.");
+            process.exit(0);
+        });
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 function readConfigFile(filepath: string, isOptional: boolean): Config | null {

@@ -15,6 +15,7 @@ import {
 } from "../../shared/src/gametypes.ts";
 import type { ClientMessage, ServerMessage } from "../../shared/src/protocol.ts";
 import type CharacterStore from "./characters.ts";
+import type { WindowLimiter } from "./ratelimit.ts";
 import type { Character as StoredCharacter } from "./characters.ts";
 import type Checkpoint from "./checkpoint.ts";
 import type Entity from "./entity.ts";
@@ -29,6 +30,8 @@ type BroadcastCallback = (message: Message, ignoreSelf: boolean) => void;
 
 /** Idle time after which a player is disconnected, in ms. */
 const IDLE_TIMEOUT = 1000 * 60 * 15;
+/** How long a new connection gets to say HELLO, in ms. The client does as soon as it is told to. */
+const HANDSHAKE_TIMEOUT = 1000 * 10;
 
 /** Shortest time between two hits, in ms. The client waits 800 ms. */
 const HIT_INTERVAL = 600;
@@ -52,6 +55,8 @@ export default class Player extends Character {
     private readonly server: World;
     private readonly connection: WebsocketConnection;
     private readonly characters: CharacterStore;
+    /** Counts the characters each address creates. */
+    private readonly newCharacters: WindowLimiter;
     /** What is kept of this player between two visits, once it has said HELLO. */
     private stored: StoredCharacter | null = null;
     /** Whether the same character started playing on another connection, which now owns it. */
@@ -85,12 +90,13 @@ export default class Player extends Character {
     private broadcastzone_callback: BroadcastCallback | null = null;
     private requestpos_callback: (() => Position) | null = null;
 
-    constructor(connection: WebsocketConnection, worldServer: World, characters: CharacterStore) {
+    constructor(connection: WebsocketConnection, worldServer: World, characters: CharacterStore, newCharacters: WindowLimiter) {
         super(connection.id, "player", Entities.WARRIOR, 0, 0);
 
         this.server = worldServer;
         this.connection = connection;
         this.characters = characters;
+        this.newCharacters = newCharacters;
 
         this.connection.listen((message) => {
             const action = Number(message[0]);
@@ -123,6 +129,11 @@ export default class Player extends Character {
             this.exit_callback?.();
         });
 
+        // A connection which says nothing would otherwise stay open for nothing.
+        this.disconnectTimeout = setTimeout(() => {
+            this.connection.close("No handshake message in time");
+        }, HANDSHAKE_TIMEOUT);
+
         this.connection.sendUTF8("go"); // Notify client that the HELLO/WELCOME handshake can start
     }
 
@@ -142,6 +153,11 @@ export default class Player extends Character {
                     let stored = this.characters.find(token);
 
                     if(!stored) {
+                        if(!this.newCharacters.take(this.connection.remoteAddress, Date.now())) {
+                            this.connection.close("Too many new characters from this address");
+                            return;
+                        }
+
                         const name = sanitize(rawName);
 
                         // If name was cleared by the sanitizer, give a default name.

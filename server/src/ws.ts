@@ -2,6 +2,7 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
 import log from "./log.ts";
+import { TokenBucket } from "./ratelimit.ts";
 import type { ServerFrame } from "../../shared/src/protocol.ts";
 
 /**
@@ -16,6 +17,34 @@ import type { ServerFrame } from "../../shared/src/protocol.ts";
  * See shared/src/protocol.ts for the messages themselves.
  */
 
+/** What the server accepts from the network. */
+export interface WebsocketServerOptions {
+    /**
+     * Origins of the pages allowed to connect, such as "https://play.example.com".
+     * A browser tells which page opens a connection, so this keeps other sites
+     * from connecting their visitors. Any origin is allowed when it is not set.
+     * Programs which are not browsers send no origin, and are not concerned.
+     */
+    allowedOrigins?: string[] | undefined;
+    /** Connections one address can have open at the same time. */
+    maxConnectionsPerAddress: number;
+    /** Messages a connection can send per second, on average. It can send twice as many in a burst. */
+    maxMessagesPerSecond: number;
+    /**
+     * Whether the server is behind a reverse proxy, which tells the address of
+     * each client in the X-Forwarded-For header. Otherwise that header is
+     * whatever the client wants it to be, and is ignored.
+     */
+    trustProxy: boolean;
+}
+
+/** Largest frame a client can send, in bytes. The longest real message, a WHO with many ids, is far below. */
+const MAX_MESSAGE_SIZE = 16 * 1024;
+/** How long the connections get to close when the server shuts down, in ms, before they are cut. */
+const SHUTDOWN_GRACE_MS = 2000;
+/** Close code telling a client that the server is going away (RFC 6455). */
+const CLOSE_GOING_AWAY = 1001;
+
 /**
  * Websocket server built on top of the `ws` package (RFC 6455).
  * The same HTTP server also answers GET /status requests.
@@ -23,8 +52,11 @@ import type { ServerFrame } from "../../shared/src/protocol.ts";
 export class WebsocketServer {
     readonly port: number;
     private readonly keepaliveInterval = 20000;
-    private readonly maxReceivedMessageSize = 0x100000;
+    private readonly options: WebsocketServerOptions;
     private readonly connections: Record<string, WebsocketConnection> = {};
+    /** Number of open connections of each address. */
+    private readonly connectionCounts = new Map<string, number>();
+    private readonly keepaliveTimer: NodeJS.Timeout;
     private counter = 0;
     private readonly httpServer: http.Server;
     private readonly wsServer: WebSocketServer;
@@ -33,8 +65,9 @@ export class WebsocketServer {
     private error_callback: ((message: string) => void) | null = null;
     private status_callback: (() => string) | null = null;
 
-    constructor(port: number) {
+    constructor(port: number, options: WebsocketServerOptions) {
         this.port = port;
+        this.options = options;
 
         this.httpServer = http.createServer((request, response) => {
             const path = new URL(request.url ?? '/', 'http://localhost').pathname;
@@ -62,10 +95,35 @@ export class WebsocketServer {
 
         this.wsServer = new WebSocketServer({
             server: this.httpServer,
-            maxPayload: this.maxReceivedMessageSize
+            maxPayload: MAX_MESSAGE_SIZE,
+            verifyClient: ({ origin, req }, answer) => {
+                const address = this.addressOf(req);
+
+                if(!this.isAllowedOrigin(origin)) {
+                    log.info("Refusing connection from "+address+": origin "+origin+" is not allowed");
+                    answer(false, 403, "Origin not allowed");
+                } else if((this.connectionCounts.get(address) ?? 0) >= options.maxConnectionsPerAddress) {
+                    log.info("Refusing connection from "+address+": too many connections from this address");
+                    answer(false, 429, "Too many connections");
+                } else {
+                    answer(true);
+                }
+            }
         });
         this.wsServer.on('connection', (socket, request) => {
-            const connection = new WebsocketConnection(this.createId(), socket, request.socket.remoteAddress, this);
+            const address = this.addressOf(request);
+            const connection = new WebsocketConnection(this.createId(), socket, address, this, options.maxMessagesPerSecond);
+
+            this.connectionCounts.set(address, (this.connectionCounts.get(address) ?? 0) + 1);
+            socket.once('close', () => {
+                const count = (this.connectionCounts.get(address) ?? 1) - 1;
+
+                if(count > 0) {
+                    this.connectionCounts.set(address, count);
+                } else {
+                    this.connectionCounts.delete(address);
+                }
+            });
 
             this.connection_callback?.(connection);
             this.connections[connection.id] = connection;
@@ -75,11 +133,58 @@ export class WebsocketServer {
         });
 
         // Keepalive: ping every client, drop those which did not answer the previous ping.
-        setInterval(() => {
+        this.keepaliveTimer = setInterval(() => {
             this.forEachConnection((connection) => {
                 connection.keepalive();
             });
         }, this.keepaliveInterval);
+    }
+
+    /** The address a request comes from: the one the proxy saw when there is one, the socket's otherwise. */
+    private addressOf(request: http.IncomingMessage): string {
+        if(this.options.trustProxy) {
+            const header = request.headers['x-forwarded-for'];
+            // Each proxy appends the address it got the request from: the last one is the one ours saw.
+            const forwarded = (Array.isArray(header) ? header.join(',') : header)?.split(',').pop()?.trim();
+
+            if(forwarded) {
+                return forwarded;
+            }
+        }
+        return request.socket.remoteAddress ?? "unknown";
+    }
+
+    private isAllowedOrigin(origin: string | undefined): boolean {
+        const allowed = this.options.allowedOrigins;
+
+        return !allowed || origin === undefined || allowed.includes(origin);
+    }
+
+    /**
+     * Stops taking connections and closes the open ones, telling the clients
+     * that the server is going away. Resolves once they are all closed.
+     */
+    shutdown(): Promise<void> {
+        clearInterval(this.keepaliveTimer);
+
+        return new Promise((resolve) => {
+            // Connections which do not answer the close are cut after a while.
+            const timer = setTimeout(() => {
+                for(const socket of this.wsServer.clients) {
+                    socket.terminate();
+                }
+            }, SHUTDOWN_GRACE_MS);
+
+            this.wsServer.close(() => {
+                clearTimeout(timer);
+                resolve();
+            });
+            this.httpServer.close();
+            this.httpServer.closeIdleConnections();
+            for(const socket of this.wsServer.clients) {
+                socket.close(CLOSE_GOING_AWAY, "Server is shutting down");
+            }
+        });
     }
 
     private createId(): string {
@@ -127,21 +232,29 @@ export class WebsocketServer {
 export class WebsocketConnection {
     readonly id: string;
     private readonly socket: WebSocket;
-    private readonly remoteAddress: string | undefined;
+    /** Where the client connects from, to limit what one address can do. */
+    readonly remoteAddress: string;
     private readonly server: WebsocketServer;
+    private readonly messageBucket: TokenBucket;
     private isAlive = true;
 
     private listen_callback: ((message: unknown[]) => void) | null = null;
     private close_callback: (() => void) | null = null;
 
-    constructor(id: string, socket: WebSocket, remoteAddress: string | undefined, server: WebsocketServer) {
+    constructor(id: string, socket: WebSocket, remoteAddress: string, server: WebsocketServer, maxMessagesPerSecond: number) {
         this.id = id;
         this.socket = socket;
         this.remoteAddress = remoteAddress;
         this.server = server;
+        this.messageBucket = new TokenBucket(2 * maxMessagesPerSecond, maxMessagesPerSecond, performance.now());
 
         this.socket.on('message', (data, isBinary) => {
-            if(!this.listen_callback || isBinary) {
+            // Messages still on their way when the connection was closed are not for anyone.
+            if(!this.listen_callback || isBinary || this.socket.readyState !== this.socket.OPEN) {
+                return;
+            }
+            if(!this.messageBucket.take(performance.now())) {
+                this.close("Too many messages");
                 return;
             }
 

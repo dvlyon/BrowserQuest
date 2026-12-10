@@ -24,6 +24,21 @@ Configuration
 The server settings (port, number of worlds, number of players per world, etc.) can be configured.
 Copy `config_local.json-dist` to a new `config_local.json` file, then edit it. The server will use this file instead of the default `config.json`.
 
+These settings are optional, and protect the server from the network:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `allowed_origins` | not set | List of the origins of the pages allowed to connect, such as `["https://play.example.com"]`. Not set, pages of any site can connect their visitors: set it in production. Programs which are not browsers send no origin and are let through, so this is no access control. |
+| `max_connections_per_address` | 20 | Connections one address can have open at a time. More are refused with HTTP 429. |
+| `max_messages_per_second` | 30 | Messages a connection can send per second on average, with bursts of twice as many. A connection sending more is closed. |
+| `max_new_characters_per_hour` | 30 | Characters one address can create per hour. Playing existing characters is not limited. |
+| `trust_proxy` | `false` | Set it to `true` when the server is behind a reverse proxy which sets `X-Forwarded-For`, so that the limits apply to the address of each client, not to the proxy's. Leave it off otherwise: clients could then claim any address. |
+| `log_format` | `"text"` | `"json"` writes each log line as a JSON object with `time`, `level` and `message`. |
+
+The server also closes connections which send a frame larger than 16 KiB, or which do not send HELLO within ten seconds.
+
+On SIGTERM or SIGINT the server stops taking connections, closes the open ones with code 1001 ("going away"), closes the database and exits with code 0.
+
 Note: the memcache-based metrics of the original server have been removed. `metrics_enabled` is ignored.
 
 
