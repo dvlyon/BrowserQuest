@@ -34,6 +34,11 @@ interface Group {
 
 // ======= GAME SERVER ========
 
+/** How much a mob hates a player for coming close: less than for any hit worth the name. */
+const AGGRO_HATE = 5;
+/** Time between two checks of which players came close to which mobs, in ms. */
+const AGGRO_CHECK_INTERVAL = 200;
+
 /** Longest walk a mob takes to get to its target, in steps. Mobs give up 50 tiles from home. */
 const MOB_CHASE_STEPS = 150;
 
@@ -169,6 +174,29 @@ export default class World {
     }
 
     /**
+     * Makes aggressive mobs go after the players who come close to them,
+     * wherever those are on their walk.
+     */
+    private handleMobAggro(): void {
+        for(const playerId in this.players) {
+            const player = this.players[playerId]!;
+
+            if(player.isDead || !player.hasEnteredGame) {
+                continue;
+            }
+            const position = player.estimatedPosition();
+
+            for(const mobId in this.mobs) {
+                const mob = this.mobs[mobId]!;
+
+                if(mob.noticesPlayerAt(position.x, position.y)) {
+                    this.handleMobHate(mob.id, player.id, AGGRO_HATE);
+                }
+            }
+        }
+    }
+
+    /**
      * Lets every mob which stands next to its target hit it. Mobs hit on the
      * server's clock: what a client says or keeps quiet about changes nothing.
      */
@@ -246,8 +274,13 @@ export default class World {
 
         const regenCount = this.ups * 2;
         let updateCount = 0;
+        let nextAggroCheckAt = 0;
 
         setInterval(() => {
+            if(performance.now() >= nextAggroCheckAt) {
+                nextAggroCheckAt = performance.now() + AGGRO_CHECK_INTERVAL;
+                this.handleMobAggro();
+            }
             this.handleMobAttacks();
             this.processGroups();
             this.processQueues();

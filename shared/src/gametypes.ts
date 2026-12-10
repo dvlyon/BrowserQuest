@@ -13,7 +13,7 @@ export const Messages = {
     DESPAWN: 3,
     MOVE: 4,
     LOOTMOVE: 5,
-    AGGRO: 6,
+    // 6 was AGGRO, by which a client reported coming close to a mob: the server watches for it now.
     ATTACK: 7,
     HIT: 8,
     // 9 was HURT, by which a client reported a mob's hit: the server times the hits now.

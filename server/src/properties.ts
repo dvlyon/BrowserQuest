@@ -6,6 +6,11 @@ export interface MobProperties {
     hp: number;
     armor: number;
     weapon: number;
+    /**
+     * How close a player has to come for the mob to go after it, in tiles.
+     * 0 for a mob which only fights back.
+     */
+    aggroRange: number;
 }
 
 const mobs: Record<string, MobProperties> = {
@@ -17,7 +22,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 25,
         armor: 1,
-        weapon: 1
+        weapon: 1,
+        aggroRange: 0
     },
     
     skeleton: {
@@ -29,7 +35,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 110,
         armor: 2,
-        weapon: 2
+        weapon: 2,
+        aggroRange: 1
     },
     
     goblin: {
@@ -41,7 +48,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 90,
         armor: 2,
-        weapon: 1
+        weapon: 1,
+        aggroRange: 1
     },
     
     ogre: {
@@ -54,7 +62,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 200,
         armor: 3,
-        weapon: 2
+        weapon: 2,
+        aggroRange: 1
     },
     
     spectre: {
@@ -66,7 +75,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 250,
         armor: 2,
-        weapon: 4
+        weapon: 4,
+        aggroRange: 1
     },
     
     deathknight: {
@@ -76,7 +86,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 250,
         armor: 3,
-        weapon: 3
+        weapon: 3,
+        aggroRange: 3
     },
     
     crab: {
@@ -88,7 +99,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 60,
         armor: 2,
-        weapon: 1
+        weapon: 1,
+        aggroRange: 1
     },
     
     snake: {
@@ -100,7 +112,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 150,
         armor: 3,
-        weapon: 2
+        weapon: 2,
+        aggroRange: 1
     },
     
     skeleton2: {
@@ -112,7 +125,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 200,
         armor: 3,
-        weapon: 3
+        weapon: 3,
+        aggroRange: 1
     },
     
     eye: {
@@ -124,7 +138,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 200,
         armor: 3,
-        weapon: 3
+        weapon: 3,
+        aggroRange: 1
     },
     
     bat: {
@@ -135,7 +150,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 80,
         armor: 2,
-        weapon: 1
+        weapon: 1,
+        aggroRange: 0
     },
     
     wizard: {
@@ -146,7 +162,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 100,
         armor: 2,
-        weapon: 6
+        weapon: 6,
+        aggroRange: 1
     },
     
     boss: {
@@ -155,7 +172,8 @@ const mobs: Record<string, MobProperties> = {
         },
         hp: 700,
         armor: 6,
-        weapon: 7
+        weapon: 7,
+        aggroRange: 3
     }
 };
 
@@ -190,6 +208,10 @@ export function getWeaponLevel(kind: number): number {
         return getMobProperties(kind).weapon;
     }
     return getWeaponRank(kind) + 1;
+}
+
+export function getAggroRange(kind: number): number {
+    return getMobProperties(kind).aggroRange;
 }
 
 export function getHitPoints(kind: number): number {

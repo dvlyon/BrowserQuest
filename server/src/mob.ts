@@ -25,6 +25,8 @@ export default class Mob extends Character {
     readonly moveSpeed: number;
     /** Time between two hits, in ms. */
     readonly attackRate: number;
+    /** How close a player has to come for the mob to go after it, in tiles; 0 if it only fights back. */
+    readonly aggroRange: number;
     /** When the mob can next hit its target, as a performance.now() time. */
     private nextAttackAt = 0;
     private returnTimeout: NodeJS.Timeout | null = null;
@@ -40,9 +42,17 @@ export default class Mob extends Character {
         this.armorLevel = Properties.getArmorLevel(this.kind);
         this.weaponLevel = Properties.getWeaponLevel(this.kind);
 
+        this.aggroRange = Properties.getAggroRange(this.kind);
+
         const timing = getMobTiming(this.kind);
         this.moveSpeed = timing.moveSpeed;
         this.attackRate = timing.attackRate;
+    }
+
+    /** Whether the mob goes after a player it has nothing against yet, standing at (x, y). */
+    noticesPlayerAt(x: number, y: number): boolean {
+        return this.aggroRange > 0 && !this.isDead && this.target === null
+            && distanceTo(this.x, this.y, x, y) <= this.aggroRange;
     }
 
     canAttack(now: number): boolean {

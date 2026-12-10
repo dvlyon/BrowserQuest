@@ -7,7 +7,6 @@ const formats: Record<number, ('n' | 's')[]> = {
     [Messages.HELLO]: ['s', 'n', 'n'],
     [Messages.MOVE]: ['n', 'n'],
     [Messages.LOOTMOVE]: ['n', 'n', 'n'],
-    [Messages.AGGRO]: ['n'],
     [Messages.ATTACK]: ['n'],
     [Messages.HIT]: ['n'],
     [Messages.CHAT]: ['s'],
