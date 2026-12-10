@@ -37,7 +37,6 @@ export default class Character extends Entity {
 
     // Combat
     target: Entity | null;
-    unconfirmedTarget: Entity | null;
     /** The target a mob left to reposition itself before attacking again (set by the game). */
     previousTarget?: Entity | null;
     attackers: Record<string, Character>;
@@ -59,8 +58,6 @@ export default class Character extends Entity {
     stop_pathing_callback?: (x: number, y: number) => void;
     before_step_callback?: () => void;
     step_callback?: () => void;
-    aggro_callback?: (character: Character) => void;
-    checkaggro_callback?: () => void;
     death_callback?: () => void;
     hasmoved_callback?: (character: Character) => void;
 
@@ -87,7 +84,6 @@ export default class Character extends Entity {
 
         // Combat
         this.target = null;
-        this.unconfirmedTarget = null;
         this.attackers = {};
 
         // Health
@@ -251,7 +247,6 @@ export default class Character extends Entity {
             }
 
             this.updatePositionOnGrid();
-            this.checkAggro();
 
             if(this.interrupted) { // if Character.stop() has been called
                 stop = true;
@@ -318,38 +313,6 @@ export default class Character extends Entity {
 
     hasChangedItsPath(): boolean {
         return !(this.newDestination === null);
-    }
-
-    isNear(character: Entity, distance: number): boolean {
-        let dx, dy, near = false;
-
-        dx = Math.abs(this.gridX - character.gridX);
-        dy = Math.abs(this.gridY - character.gridY);
-
-        if(dx <= distance && dy <= distance) {
-            near = true;
-        }
-        return near;
-    }
-
-    onAggro(callback: (character: Character) => void): void {
-        this.aggro_callback = callback;
-    }
-
-    onCheckAggro(callback: () => void): void {
-        this.checkaggro_callback = callback;
-    }
-
-    checkAggro(): void {
-        if(this.checkaggro_callback) {
-            this.checkaggro_callback();
-        }
-    }
-
-    aggro(character: Character): void {
-        if(this.aggro_callback) {
-            this.aggro_callback(character);
-        }
     }
 
     onDeath(callback: () => void): void {
@@ -503,7 +466,6 @@ export default class Character extends Entity {
             if(this.hasTarget()) {
                 this.removeTarget(); // Cleanly remove the previous one
             }
-            this.unconfirmedTarget = null;
             this.target = character;
         } else {
             log.debug(character.id + " is already the target of " + this.id);
@@ -529,26 +491,6 @@ export default class Character extends Entity {
      */
     hasTarget(): boolean {
         return !(this.target === null);
-    }
-
-    /**
-     * Marks this character as waiting to attack a target.
-     * By sending an "attack" message, the server will later confirm (or not)
-     * that this character is allowed to acquire this target.
-     *
-     * @param {Character} character The target character
-     */
-    waitToAttack(character: Entity): void {
-        this.unconfirmedTarget = character;
-    }
-
-    /**
-     * Returns true if this character is currently waiting to attack the target character.
-     * @param {Character} character The target character.
-     * @returns {Boolean} Whether this character is waiting to attack.
-     */
-    isWaitingToAttack(character: Entity): boolean {
-        return (this.unconfirmedTarget === character);
     }
 
     /**

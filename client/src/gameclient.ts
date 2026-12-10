@@ -576,11 +576,6 @@ class GameClient {
                           item.id as number]);
     }
 
-    sendAggro(mob: Entity): void {
-        this.sendMessage([Types.Messages.AGGRO,
-                          mob.id as number]);
-    }
-
     sendAttack(mob: Entity): void {
         this.sendMessage([Types.Messages.ATTACK,
                           mob.id as number]);

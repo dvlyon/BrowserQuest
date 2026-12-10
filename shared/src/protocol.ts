@@ -25,8 +25,6 @@ export type ZoneMessage = [type: M["ZONE"]];
 export type ChatRequest = [type: M["CHAT"], text: string];
 export type MoveRequest = [type: M["MOVE"], x: number, y: number];
 export type LootMoveRequest = [type: M["LOOTMOVE"], x: number, y: number, itemId: number];
-/** The player came within reach of a mob. */
-export type AggroMessage = [type: M["AGGRO"], mobId: number];
 export type AttackRequest = [type: M["ATTACK"], targetId: number];
 /** The player landed a hit on a mob. */
 export type HitMessage = [type: M["HIT"], mobId: number];
@@ -42,7 +40,6 @@ export type ClientMessage =
     | ChatRequest
     | MoveRequest
     | LootMoveRequest
-    | AggroMessage
     | AttackRequest
     | HitMessage
     | LootMessage

@@ -10,7 +10,6 @@ const Mobs = {
             super(id, Types.Entities.RAT);
             this.idleSpeed = 700;
             this.shadowOffsetY = -2;
-            this.isAggressive = false;
         }
     },
 
@@ -49,7 +48,6 @@ const Mobs = {
             this.atkSpeed = 50;
             this.walkSpeed = 100;
             this.idleSpeed = 450;
-            this.aggroRange = 3;
         }
 
         override idle(orientation?: Orientation): void {
@@ -109,7 +107,6 @@ const Mobs = {
             this.atkSpeed = 90;
             this.idleSpeed = 90;
             this.walkSpeed = 85;
-            this.isAggressive = false;
         }
     },
 
@@ -126,7 +123,6 @@ const Mobs = {
             super(id, Types.Entities.BOSS);
             this.atkSpeed = 50;
             this.idleSpeed = 400;
-            this.aggroRange = 3;
         }
 
         override idle(orientation?: Orientation): void {

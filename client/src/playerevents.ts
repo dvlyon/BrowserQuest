@@ -41,22 +41,6 @@ export function registerPlayerEvents(game: Game): void {
         }
     });
     
-    game.player!.onCheckAggro(() => {
-        game.forEachMob((mob) => {
-            if(mob.isAggressive && !mob.isAttacking() && game.player!.isNear(mob, mob.aggroRange)) {
-                game.player!.aggro(mob);
-            }
-        });
-    });
-
-    game.player!.onAggro((mob) => {
-        if(!mob.isWaitingToAttack(game.player!) && !game.player!.isAttackedBy(mob)) {
-            game.player!.log_info("Aggroed by " + mob.id + " at ("+game.player!.gridX+", "+game.player!.gridY+")");
-            game.client.sendAggro(mob);
-            mob.waitToAttack(game.player!);
-        }
-    });
-
     game.player!.onBeforeStep(() => {
         const blockingEntity = game.grids.getEntityAt(game.player!.nextGridX, game.player!.nextGridY);
         if(blockingEntity && blockingEntity.id !== game.playerId) {

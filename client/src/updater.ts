@@ -1,7 +1,6 @@
 
 import Types from '../../shared/src/gametypes.ts';
 import Character from './character.ts';
-import Timer from './timer.ts';
 import type Game from './game.ts';
 import type Entity from './entity.ts';
 import type AnimatedTile from './tile.ts';
@@ -9,16 +8,13 @@ import type { TransitionUpdate, TransitionStop } from './transition.ts';
 
 export default class Updater {
     game: Game;
-    playerAggroTimer: Timer;
     constructor(game: Game) {
         this.game = game;
-        this.playerAggroTimer = new Timer(1000);
     }
 
     update(): void {
         this.updateZoning();
         this.updateCharacters();
-        this.updatePlayerAggro();
         this.updateTransitions();
         this.updateAnimations();
         this.updateAnimatedTiles();
@@ -36,16 +32,6 @@ export default class Updater {
                 this.updateEntityFading(entity);
             }
         });
-    }
-
-    updatePlayerAggro(): void {
-        const t = this.game.currentTime,
-            player = this.game.player;
-
-        // Check player aggro every 1s when not moving nor attacking
-        if(player && !player.isMoving() && !player.isAttacking()  && this.playerAggroTimer.isOver(t)) {
-            player.checkAggro();
-        }
     }
 
     updateEntityFading(entity: Entity | null | undefined): void {

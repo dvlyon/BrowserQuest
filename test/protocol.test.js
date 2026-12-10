@@ -112,18 +112,17 @@ describe('game server protocol', () => {
         await sleep((Math.abs(mob.x - player.position[0]) + Math.abs(mob.y - player.position[1])) * 120);
     }
 
-    // Four areas around the hub tile hold three rats each (see FIRST_RAT_ID for their ids).
-    const RATS_AROUND_HUB = [0, 1, 2, 3].flatMap((area) => [0, 1, 2].map((i) => 1020 + area * 100 + i));
+    // Goblins stand south-west of the village, and go after whoever comes close.
+    const WAY_TO_GOBLINS = [TILES.farSouth, [14, 250], [15, 264]];
 
     /**
-     * Gets the player killed: from the hub tile, where it must be, it draws the
-     * rats around onto itself and waits. Resolves with its last health.
+     * Gets the player killed: from the hub tile, where it must be, it walks up
+     * to the goblins and waits. Resolves with its last health.
      */
     async function die(player) {
         let health = player.hitPoints;
 
-        await arrive(player);
-        RATS_AROUND_HUB.forEach((id) => player.send([M.AGGRO, id]));
+        await walkTo(player, ...WAY_TO_GOBLINS);
         while(health > 0) {
             health = (await player.nextOfType(M.HEALTH, 30000))[1];
         }
@@ -430,33 +429,67 @@ describe('game server protocol', () => {
             assert.deepEqual(await server.status(), [2, 0]);
         });
 
-        test('a mob hits the player it is after, without the client saying so', async () => {
+        test('an aggressive mob goes after a player who comes close, and hits it, without the client saying so', async () => {
             const player = await join();
+            const isAttackOnPlayer = (m) => Array.isArray(m) && m[0] === M.ATTACK && m[2] === player.id;
 
-            // The rats of area 2 roam around the hub.
-            await walkTo(player, TILES.hub);
-            await arrive(player);
-            [1220, 1221, 1222].forEach((id) => player.send([M.AGGRO, id]));
+            // ZONE on the way, as the client sends it: attacks are only announced
+            // to the players of the zones around.
+            await walkTo(player, TILES.hub, ...WAY_TO_GOBLINS.slice(0, -1));
+            player.send([M.ZONE]);
+            await walkTo(player, WAY_TO_GOBLINS.at(-1));
+            player.send([M.ZONE]);
+            const [, mobId] = await player.next(isAttackOnPlayer, 'a mob attacking the player', 15000);
+            assert.equal((await whereIs(player, mobId)).kind, E.GOBLIN);
 
             const [, health, isRegen] = await player.nextOfType(M.HEALTH, 15000);
             assert.ok(health < player.hitPoints, `health should be under ${player.hitPoints}, got ${health}`);
             assert.ok(!isRegen);
         });
 
-        test('a mob has to walk to the player before it hits', async () => {
+        test('a mob which is not aggressive leaves a player standing next to it alone', async () => {
             const player = await join();
+            const isAttackOnPlayer = (m) => Array.isArray(m) && m[0] === M.ATTACK && m[2] === player.id;
 
-            // The first rats are some 20 tiles west of the hub: 7 s at their pace.
+            // Rats only fight back.
+            await walkTo(player, TILES.hub, TILES.west);
+            player.send([M.ZONE]);
+            await arrive(player);
+            const rat = await whereIs(player, FIRST_RAT_ID + 2);
+            await walkTo(player, [rat.x, rat.y]);
+            await arrive(player);
+
+            await assert.rejects(player.next(isAttackOnPlayer, 'a mob attacking the player', 1500), /Timed out/);
+        });
+
+        test('a mob which has to chase the player does not hit before it can get there', async () => {
+            const player = await join();
+            const isHurt = (m) => Array.isArray(m) && m[0] === M.HEALTH && !m[2];
+
+            // Make a rat angry, then walk away: 26 tiles, which takes a rat 9 s.
+            await walkTo(player, TILES.hub, TILES.west);
+            player.send([M.ZONE]);
+            await attack(player, FIRST_RAT_ID + 2);
+            player.send([M.HIT, FIRST_RAT_ID + 2]);
+            await player.nextOfType(M.DAMAGE);
+
             await walkTo(player, TILES.hub);
             await arrive(player);
-            player.send([M.AGGRO, FIRST_RAT_ID + 2]);
-            assert.ok(await nothingOfType(player, M.HEALTH, 2000), 'the rat should not have hit yet');
+            player.discard(isHurt);
+            await assert.rejects(player.next(isHurt, 'a hit', 2000), /Timed out/);
         });
 
         test('a client can no longer report its own damage', async () => {
             const player = await join();
 
             player.send([9, FIRST_RAT_ID]); // 9 was HURT
+            await player.waitForClose();
+        });
+
+        test('a client can no longer report which mobs it came close to', async () => {
+            const player = await join();
+
+            player.send([6, FIRST_RAT_ID]); // 6 was AGGRO
             await player.waitForClose();
         });
     });
@@ -635,7 +668,7 @@ describe('game server protocol', () => {
             assert.deepEqual([position.x, position.y], TILES.door);
         });
 
-        /** Gets the player killed from the hub, enters the game again and resolves with where it starts. */
+        /** Gets the player killed, starting from the hub, enters the game again and resolves with where it starts. */
         async function respawn(player) {
             await die(player);
             player.send([M.HELLO, 'tester', E.CLOTHARMOR, E.SWORD1]);

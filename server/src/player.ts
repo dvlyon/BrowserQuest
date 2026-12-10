@@ -189,14 +189,6 @@ export default class Player extends Character {
                 }
                 break;
             }
-            case M.AGGRO: {
-                const mob = this.server.getEntityById(message[1]);
-
-                if(this.move_callback && mob instanceof Mob && this.canReach(mob.x, mob.y)) {
-                    this.server.handleMobHate(mob.id, this.id, 5);
-                }
-                break;
-            }
             case M.ATTACK: {
                 const target = this.server.getEntityById(message[1]);
 
@@ -327,6 +319,13 @@ export default class Player extends Character {
             this.isDead = true;
             this.stopFirepotion();
         }
+    }
+
+    /** The tile the player is estimated to be on, which is on its way when it is walking. */
+    estimatedPosition(): Position {
+        const position = this.travel.estimate(performance.now());
+
+        return { x: Math.round(position.x), y: Math.round(position.y) };
     }
 
     /** Whether the player can be standing where the server has it, rather than still walking there. */
