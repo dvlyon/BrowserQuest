@@ -7,6 +7,7 @@ import Player from './player.ts';
 import CharacterStore, { IN_MEMORY } from './characters.ts';
 import log from './log.ts';
 import { WindowLimiter } from './ratelimit.ts';
+import { formatMetrics } from './metrics.ts';
 import type { LogLevel } from './log.ts';
 
 /** Shape of server/config.json. */
@@ -16,7 +17,10 @@ interface Config {
     nb_players_per_world: number;
     nb_worlds: number;
     map_filepath: string;
+    /** Whether GET /metrics tells about the server, in the Prometheus text format. */
     metrics_enabled?: boolean;
+    /** Directory of the built client (`npm run build` makes `./client-build`), for the server to serve it. */
+    client_dir?: string;
     /** SQLite file where the characters are kept, or ":memory:" to forget them when the server stops. */
     database_filepath?: string;
     /** "text" (the default) or "json": one JSON object per line. */
@@ -90,9 +94,6 @@ function main(config: Config): void {
 
     log.info("Starting BrowserQuest game server...");
 
-    if(config.metrics_enabled) {
-        log.error("metrics_enabled is set, but memcached metrics are no longer supported: ignoring it.");
-    }
 
     const configuredPath = config.database_filepath;
     const databasePath = (configuredPath === undefined) ? DEFAULT_DATABASE_FILEPATH
@@ -101,6 +102,29 @@ function main(config: Config): void {
     const characters = new CharacterStore(databasePath);
 
     log.info("Characters are kept in " + databasePath);
+
+    // What a host or a container sets without a file of its own.
+    const env = process.env;
+    const port = env["PORT"] ? Number(env["PORT"]) : config.port;
+
+    if(!Number.isInteger(port) || port < 0 || port > 65535) {
+        log.error("The port must be a number between 0 and 65535: " + (env["PORT"] ?? config.port));
+        process.exit(1);
+    }
+    if(env["ALLOWED_ORIGINS"]) {
+        config.allowed_origins = env["ALLOWED_ORIGINS"].split(',').map((origin) => origin.trim()).filter((origin) => origin !== "");
+    }
+
+    let clientDir: string | undefined;
+
+    if(config.client_dir !== undefined) {
+        clientDir = resolvePath(config.client_dir);
+        if(!fs.existsSync(path.join(clientDir, 'index.html'))) {
+            log.error("client_dir has no index.html: " + clientDir + " (run `npm run build` to make the client)");
+            process.exit(1);
+        }
+        log.info("Serving the client from " + clientDir);
+    }
 
     const origins: unknown = config.allowed_origins;
 
@@ -125,7 +149,8 @@ function main(config: Config): void {
     }
 
     const newCharacters = new WindowLimiter(limits.max_new_characters_per_hour, 60 * 60 * 1000);
-    const server = new WebsocketServer(config.port, {
+    const server = new WebsocketServer(port, {
+        clientDir,
         allowedOrigins: config.allowed_origins,
         maxConnectionsPerAddress: limits.max_connections_per_address,
         maxMessagesPerSecond: limits.max_messages_per_second,
@@ -161,6 +186,33 @@ function main(config: Config): void {
 
     // Number of players in each world
     server.onRequestStatus(() => JSON.stringify(worlds.map((world) => world.playerCount)));
+
+    if(config.metrics_enabled) {
+        server.onRequestMetrics(() => {
+            const stats = server.getStats();
+
+            return formatMetrics([
+                { name: "browserquest_players", help: "Players in each world.", type: "gauge",
+                  samples: worlds.map((world) => ({ labels: { world: world.id }, value: world.playerCount })) },
+                { name: "browserquest_connections", help: "Open connections.", type: "gauge",
+                  samples: [{ value: stats.connections }] },
+                { name: "browserquest_connections_accepted_total", help: "Connections accepted.", type: "counter",
+                  samples: [{ value: stats.connectionsAccepted }] },
+                { name: "browserquest_connections_refused_total", help: "Connections refused, by reason.", type: "counter",
+                  samples: [{ labels: { reason: "origin" }, value: stats.connectionsRefusedByOrigin },
+                            { labels: { reason: "address_limit" }, value: stats.connectionsRefusedByAddressLimit }] },
+                { name: "browserquest_connections_closed_for_flooding_total",
+                  help: "Connections closed for sending messages too fast.", type: "counter",
+                  samples: [{ value: stats.connectionsClosedByMessageLimit }] },
+                { name: "browserquest_messages_received_total", help: "Messages received from clients.", type: "counter",
+                  samples: [{ value: stats.messagesReceived }] },
+                { name: "process_resident_memory_bytes", help: "Resident memory size in bytes.", type: "gauge",
+                  samples: [{ value: process.memoryUsage.rss() }] },
+                { name: "process_uptime_seconds", help: "Time since the server started, in seconds.", type: "gauge",
+                  samples: [{ value: Math.round(process.uptime()) }] }
+            ]);
+        });
+    }
 
     process.on('uncaughtException', (e) => {
         log.error('uncaughtException: ' + (e && e.stack ? e.stack : e));

@@ -31,3 +31,30 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  container:
+    name: Container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t browserquest .
+      - name: Start the container and wait for it to be healthy
+        run: |
+          docker run -d --name browserquest -p 8000:8000 browserquest
+          for attempt in $(seq 1 30); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' browserquest)" = healthy ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs browserquest
+          exit 1
+      - name: The client and the game answer
+        run: |
+          curl --fail --silent --show-error http://localhost:8000/ | grep -q BrowserQuest
+          test "$(curl --fail --silent --show-error http://localhost:8000/status)" = "[0,0,0,0,0]"
+      - name: The container stops cleanly
+        run: |
+          docker stop browserquest
+          test "$(docker inspect --format '{{.State.ExitCode}}' browserquest)" = 0

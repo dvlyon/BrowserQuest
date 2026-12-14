@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+client-build
+server/data
+server/config_local.json
+.env.local
+.env.*.local
+test
+**/.DS_Store

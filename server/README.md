@@ -39,7 +39,11 @@ The server also closes connections which send a frame larger than 16 KiB, or whi
 
 On SIGTERM or SIGINT the server stops taking connections, closes the open ones with code 1001 ("going away"), closes the database and exits with code 0.
 
-Note: the memcache-based metrics of the original server have been removed. `metrics_enabled` is ignored.
+Two settings can also come from the environment, which wins over the file: `PORT`, and `ALLOWED_ORIGINS` (origins separated by commas). Hosts and containers set these without a file of their own.
+
+`client_dir` is the directory of the built client (`./client-build` after `npm run build`). When it is set, the server serves these files next to the game, so that one address is all a deployment needs. It is not set by default: in development the client comes from `npm run dev`.
+
+`metrics_enabled` adds `GET /metrics`, see Monitoring below. (The memcache-based metrics of the original server are gone.)
 
 
 Characters
@@ -61,7 +65,7 @@ Clients connect with a standard WebSocket. The server sends the text frame `go`,
 Deployment
 ----------
 
-Copy the `server` and `shared` directories along with `package.json` and `package-lock.json`, run `npm install --omit=dev`, then start the server as above.
+See `DEPLOYING.md` at the root of the project: the container image, what production needs, and the reverse proxy in front.
 
 
 Monitoring
@@ -72,3 +76,5 @@ The server has a status URL which can be used as a health check or simply as a w
 Send a GET request to: `http://[host]:[port]/status`
 
 It will return a JSON array containing the number of players in all instanced worlds on this game server.
+
+With `metrics_enabled` set to `true`, `GET /metrics` answers in the Prometheus text format: players per world (`browserquest_players`), open, accepted and refused connections, connections closed for flooding, messages received, memory and uptime.

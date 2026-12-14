@@ -10,7 +10,7 @@ export const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 
 const DEFAULT_TIMEOUT = 5000;
 
-function getFreePort() {
+export function getFreePort() {
     return new Promise((resolve, reject) => {
         const probe = net.createServer();
         probe.once('error', reject);
@@ -21,9 +21,14 @@ function getFreePort() {
     });
 }
 
-/** Spawns the real game server as a child process, with its own configuration file. */
-async function spawnServer(overrides) {
-    const port = overrides.port ?? await getFreePort();
+/**
+ * Spawns the real game server as a child process, with its own configuration
+ * file. The `env` override is not part of that file: it is added to the
+ * environment of the process.
+ */
+async function spawnServer({ env = {}, ...overrides }) {
+    // PORT in the environment is where the server listens, whatever its file says.
+    const port = env.PORT ? Number(env.PORT) : overrides.port ?? await getFreePort();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'browserquest-test-'));
     const configPath = path.join(dir, 'config.json');
     const config = {
@@ -46,6 +51,7 @@ async function spawnServer(overrides) {
 
     const child = spawn(process.execPath, ['server/src/main.ts', configPath], {
         cwd: rootDir,
+        env: { ...process.env, ...env },
         stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '';
