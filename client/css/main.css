@@ -36,6 +36,23 @@ q:before, q:after {
 :focus {
 	outline: 0;
 }
+/* Keyboard users need to see where they are; the pointer does not. */
+:focus-visible {
+	outline: 2px solid #fce045;
+	outline-offset: 2px;
+}
+/* The sparks, the blinking and the bouncing are decoration, and so are the
+   slides and the fades of the menus: without them, panels simply appear.
+   The durations are not zero, so that the end of each is still announced. */
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after {
+		animation-duration: 0.01ms !important;
+		animation-delay: 0s !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		transition-delay: 0s !important;
+	}
+}
 
 /* remember to highlight inserts somehow! */
 ins {
@@ -88,6 +105,8 @@ footer, header, hgroup, menu, nav, section {
 	body {padding:0;margin:0;background:#111;overflow:hidden;image-rendering:crisp-edges; image-rendering:pixelated;border-top:2px solid #707070;}
 	
 	canvas { position:absolute;image-rendering:crisp-edges;image-rendering:pixelated;}
+	/* A tap on the game is a move: never the start of a scroll or a zoom. */
+	#foreground { touch-action:none; }
 	#background { background:url('../img/common/loading.png') no-repeat center center, #000;}
 	.error #background { background:url('../img/common/loading-error.png') no-repeat center center, #000;}
 	
