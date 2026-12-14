@@ -285,6 +285,15 @@ class App {
     	if($('body').hasClass('about')) {
     	    this.closeInGameAbout();
     	}
+    	// Before the game starts, these two are pages of the parchment itself.
+    	if(!this.game.started) {
+    	    if($('#parchment').hasClass('credits')) {
+    	        this.toggleCredits();
+    	    }
+    	    if($('#parchment').hasClass('about')) {
+    	        this.toggleAbout();
+    	    }
+    	}
     }
 
     showAchievementNotification(id: number, name: string): void {
