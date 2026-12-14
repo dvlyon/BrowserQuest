@@ -3,6 +3,7 @@ import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
 import log from "./log.ts";
 import { TokenBucket } from "./ratelimit.ts";
+import { serveStatic } from "./static.ts";
 import type { ServerFrame } from "../../shared/src/protocol.ts";
 
 /**
@@ -36,6 +37,20 @@ export interface WebsocketServerOptions {
      * whatever the client wants it to be, and is ignored.
      */
     trustProxy: boolean;
+    /** Directory of the built client, which the server then serves. Only the game is served when it is not set. */
+    clientDir?: string | undefined;
+}
+
+/** What happened on the network since the server started. */
+export interface NetworkStats {
+    /** Connections open right now. */
+    connections: number;
+    connectionsAccepted: number;
+    connectionsRefusedByOrigin: number;
+    connectionsRefusedByAddressLimit: number;
+    /** Connections closed for sending messages too fast. */
+    connectionsClosedByMessageLimit: number;
+    messagesReceived: number;
 }
 
 /** Largest frame a client can send, in bytes. The longest real message, a WHO with many ids, is far below. */
@@ -64,6 +79,15 @@ export class WebsocketServer {
     private connection_callback: ((connection: WebsocketConnection) => void) | null = null;
     private error_callback: ((message: string) => void) | null = null;
     private status_callback: (() => string) | null = null;
+    private metrics_callback: (() => string) | null = null;
+    private readonly stats: NetworkStats = {
+        connections: 0,
+        connectionsAccepted: 0,
+        connectionsRefusedByOrigin: 0,
+        connectionsRefusedByAddressLimit: 0,
+        connectionsClosedByMessageLimit: 0,
+        messagesReceived: 0
+    };
 
     constructor(port: number, options: WebsocketServerOptions) {
         this.port = port;
@@ -74,11 +98,16 @@ export class WebsocketServer {
 
             if(path === '/status' && this.status_callback) {
                 response.writeHead(200);
-                response.write(this.status_callback());
+                response.end(this.status_callback());
+            } else if(path === '/metrics' && this.metrics_callback) {
+                response.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
+                response.end(this.metrics_callback());
+            } else if(options.clientDir) {
+                serveStatic(options.clientDir, path, request, response);
             } else {
                 response.writeHead(404);
+                response.end();
             }
-            response.end();
         });
         this.httpServer.on('error', (e) => {
             if(!this.httpServer.listening) {
@@ -101,9 +130,11 @@ export class WebsocketServer {
 
                 if(!this.isAllowedOrigin(origin)) {
                     log.info("Refusing connection from "+address+": origin "+origin+" is not allowed");
+                    this.stats.connectionsRefusedByOrigin += 1;
                     answer(false, 403, "Origin not allowed");
                 } else if((this.connectionCounts.get(address) ?? 0) >= options.maxConnectionsPerAddress) {
                     log.info("Refusing connection from "+address+": too many connections from this address");
+                    this.stats.connectionsRefusedByAddressLimit += 1;
                     answer(false, 429, "Too many connections");
                 } else {
                     answer(true);
@@ -114,8 +145,12 @@ export class WebsocketServer {
             const address = this.addressOf(request);
             const connection = new WebsocketConnection(this.createId(), socket, address, this, options.maxMessagesPerSecond);
 
+            this.stats.connectionsAccepted += 1;
+            this.stats.connections += 1;
             this.connectionCounts.set(address, (this.connectionCounts.get(address) ?? 0) + 1);
             socket.once('close', () => {
+                this.stats.connections -= 1;
+
                 const count = (this.connectionCounts.get(address) ?? 1) - 1;
 
                 if(count > 0) {
@@ -215,6 +250,23 @@ export class WebsocketServer {
         this.status_callback = callback;
     }
 
+    /** Registers the function which produces the body of GET /metrics. There is no such page without it. */
+    onRequestMetrics(callback: () => string): void {
+        this.metrics_callback = callback;
+    }
+
+    getStats(): Readonly<NetworkStats> {
+        return this.stats;
+    }
+
+    /** Called by a connection for every message it gets; says whether it was one too many. */
+    countMessage(isOverLimit: boolean): void {
+        this.stats.messagesReceived += 1;
+        if(isOverLimit) {
+            this.stats.connectionsClosedByMessageLimit += 1;
+        }
+    }
+
     forEachConnection(callback: (connection: WebsocketConnection) => void): void {
         Object.values(this.connections).forEach(callback);
     }
@@ -253,7 +305,11 @@ export class WebsocketConnection {
             if(!this.listen_callback || isBinary || this.socket.readyState !== this.socket.OPEN) {
                 return;
             }
-            if(!this.messageBucket.take(performance.now())) {
+
+            const isOverLimit = !this.messageBucket.take(performance.now());
+
+            server.countMessage(isOverLimit);
+            if(isOverLimit) {
                 this.close("Too many messages");
                 return;
             }

@@ -19,7 +19,7 @@ Other commands: `npm run typecheck` (TypeScript check of the server, the client 
 Documentation
 -------------
 
-Documentation is located in the client, server and tools/maps directories.
+Documentation is located in the client, server and tools/maps directories. `DEPLOYING.md` explains how to put the game online.
 
 
 License
