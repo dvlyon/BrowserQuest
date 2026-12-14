@@ -3,6 +3,7 @@ import $ from 'jquery';
 import log from './lib/log.ts';
 import { TRANSITIONEND } from './util.ts';
 import Storage from './storage.ts';
+import * as A11y from './a11y.ts';
 import type { Config } from './config.ts';
 import type Game from './game.ts';
 
@@ -166,6 +167,7 @@ class App {
             healthMaxWidth = $("#healthbar").width()! - (12 * scale);
 
     	this.game.onPlayerHealthChange(function(hp: number, maxHp: number) {
+    	    A11y.setHealth(hp, maxHp);
     	    var barWidth = Math.round((healthMaxWidth / maxHp) * (hp > 0 ? hp : 0));
     	    $("#hitpoints").css('width', barWidth + "px");
     	});
@@ -207,6 +209,8 @@ class App {
     showChat(): void {
         if(this.game.started) {
             $('#chatbox').addClass('active');
+            // The box cannot take the focus until it is known to be shown.
+            A11y.update();
             $('#chatinput').focus();
             $('#chatbutton').addClass('active');
         }

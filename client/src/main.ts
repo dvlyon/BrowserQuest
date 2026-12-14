@@ -4,6 +4,7 @@ import log from './lib/log.ts';
 import Detect from './detect.ts';
 import { TRANSITIONEND } from './util.ts';
 import App from './app.ts';
+import * as A11y from './a11y.ts';
 import type Game from './game.ts';
 import type Character from './character.ts';
 
@@ -13,6 +14,7 @@ var initApp = function() {
     $(document).ready(function() {
     	app = new App();
         app.center();
+        A11y.init();
     
         if(Detect.isWindows()) {
             // Workaround for graphical glitches on text
@@ -245,24 +247,17 @@ var initGame = function() {
         $('#nameinput').val('');
 		$('#chatinput').val('');
 		
-    	if(game.renderer.mobile || game.renderer.tablet) {
-            $('#foreground').bind('touchstart', function(event) {
-                app.center();
-                app.setMouseCoordinates(event.originalEvent!.touches[0]);
-            	game.click();
-            	app.hideWindows();
-            });
-        } else {
-            $('#foreground').click(function(event) {
-                app.center();
-                app.setMouseCoordinates(event);
-                if(game) {
-            	    game.click();
-            	}
-            	app.hideWindows();
-                // $('#chatinput').focus();
-            });
-        }
+        // One handler for the mouse, the finger and the pen, whatever the size of
+        // the window: a narrow window is not always a phone, nor a wide one a desktop.
+        document.getElementById('foreground')!.addEventListener('pointerdown', function(event) {
+            if(!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) {
+                return;
+            }
+            app.center();
+            app.setMouseCoordinates(event);
+            game.click();
+            app.hideWindows();
+        });
 
         $('body').unbind('click');
         $('body').click(function(event) {

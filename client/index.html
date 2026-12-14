@@ -18,7 +18,7 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
 	<head>
         <meta charset="utf-8">
         <meta name="apple-mobile-web-app-capable" content="yes">
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
         <link rel="icon" type="image/png" href="img/common/favicon.png">
         <meta property="og:title" content="BrowserQuest">
         <meta property="og:type" content="website">
@@ -36,9 +36,9 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
 	           You need to enable JavaScript to play BrowserQuest.
 	       </div>
 	    </noscript>
-	    <a id="moztab" class="clickable" target="_blank" href="http://www.mozilla.org/"></a>
+	    <a id="moztab" class="clickable" target="_blank" href="http://www.mozilla.org/" aria-label="Mozilla"></a>
 	    <div id="intro">
-	        <h1 id="logo">
+	        <h1 id="logo" aria-label="BrowserQuest">
 	           <span id="logosparks">
 	               
 	           </span>
@@ -62,13 +62,13 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                              <div></div>
                          </div>
                          <form action="none" method="get" accept-charset="utf-8">
-                             <input type="text" id="nameinput" class="stroke" name="player-name" placeholder="Name your character" maxlength="15">
+                             <input type="text" id="nameinput" class="stroke" name="player-name" placeholder="Name your character" aria-label="Name your character" maxlength="15" autocomplete="off">
                          </form>
                          <div class="play button disabled">
-                             <div></div>
+                             <div role="button" tabindex="0" aria-label="Play" aria-disabled="true"></div>
                              <img src="img/common/spinner.gif" alt="">
                          </div>
-                         <div class="ribbon">
+                         <div class="ribbon" role="button" tabindex="0" aria-label="What is BrowserQuest?">
                             <div class="top"></div>
                             <div class="bottom"></div>
                          </div>
@@ -79,19 +79,19 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
           	               Load your character
           	               <span class="right-ornament"></span>
                          </h1>
-                         <div class="ribbon">
+                         <div class="ribbon" role="button" tabindex="0" aria-label="What is BrowserQuest?">
                             <div class="top"></div>
                             <div class="bottom"></div>
                          </div>
-                         <img id="playerimage" src="">
+                         <img id="playerimage" src="" alt="">
                          <div id="playername" class="stroke">
                          </div>
                          <div class="play button">
-                             <div></div>
+                             <div role="button" tabindex="0" aria-label="Play"></div>
                              <img src="img/common/spinner.gif" alt="">
                          </div>
                          <div id="create-new">
-                            <span><span>or</span> create a new character</span>
+                            <span role="button" tabindex="0"><span>or</span> create a new character</span>
                          </div>
                     </article>
                     <article id="confirmation">
@@ -104,9 +104,9 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                              All your items and achievements will be lost.<br>
                              Are you sure you wish to continue?
                          </p>
-                         <div class="delete button"></div>
+                         <div class="delete button" role="button" tabindex="0" aria-label="Delete this character"></div>
                          <div id="cancel">
-                            <span>cancel</span>
+                            <span role="button" tabindex="0">cancel</span>
                          </div>
                     </article>
     	            <article id="credits">
@@ -176,8 +176,8 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                         </div>
     	            </article>
     	            <article id="death">
-                        <p>You are dead...</p>
-    					<div id="respawn" class="button"></div>
+                        <p role="alert">You are dead...</p>
+    					<div id="respawn" class="button" role="button" tabindex="0" aria-label="Revive"></div>
     	            </article>
                     <article id="error">
           	           <h1>
@@ -197,7 +197,7 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
 		<div id="container">
 		    <div id="canvasborder">
 		        <article id="instructions" class="clickable">
-		            <div class="close"></div>
+		            <div class="close" role="button" tabindex="0" aria-label="Close"></div>
 		            <h1>
      	               <span class="left-ornament"></span>
      	               How to play
@@ -211,7 +211,7 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
 	                    <p>- click anywhere to close -</p>
 		        </article>
 		        <article id="achievements" class="page1 clickable">
-		            <div class="close"></div>
+		            <div class="close" role="button" tabindex="0" aria-label="Close"></div>
 		            <div id="achievements-wrapper">
 		                <div id="lists">
         		        </div>
@@ -225,18 +225,18 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
     		            </div> 
     		        </div>
 		            <nav class="clickable">
-		                <div id="previous"></div>
-		                <div id="next"></div>
+		                <div id="previous" role="button" tabindex="0" aria-label="Previous page"></div>
+		                <div id="next" role="button" tabindex="0" aria-label="Next page"></div>
 		            </nav>
 		        </article>
     			<div id="canvas">
     				<canvas id="background"></canvas>
     				<canvas id="entities"></canvas>
-    				<canvas id="foreground" class="clickable"></canvas>
+    				<canvas id="foreground" class="clickable" role="img" aria-label="The game world. It is played with a mouse or by touch: click or tap to move, attack and pick up items."></canvas>
     			</div>
     			<div id="bubbles">				
     			</div>
-    			<div id="achievement-notification">
+    			<div id="achievement-notification" role="status">
     			    <div class="coin">
     			        <div id="coinsparks"></div>
     			    </div>
@@ -246,31 +246,31 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
     			    </div>
     			</div>
     			<div id="bar-container">
-					<div id="healthbar">
+					<div id="healthbar" role="progressbar" aria-label="Health" aria-valuemin="0">
 					</div>
 					<div id="hitpoints">
 					</div>
-					<div id="weapon"></div>
-					<div id="armor"></div>
-					<div id="notifications">
+					<div id="weapon" aria-hidden="true"></div>
+					<div id="armor" aria-hidden="true"></div>
+					<div id="notifications" role="status">
 					    <div>
 					       <span id="message1"></span>
 					       <span id="message2"></span>
 					    </div>
 					</div>
-                    <div id="playercount" class="clickable">
+                    <div id="playercount" class="clickable" role="button" tabindex="0">
                         <span class="count">0</span> <span>players</span>
                     </div>
                     <div id="barbuttons">
-                        <div id="chatbutton" class="barbutton clickable"></div>
-                        <div id="achievementsbutton" class="barbutton clickable"></div>
-                        <div id="helpbutton" class="barbutton clickable"></div>
-                        <div id="mutebutton" class="barbutton clickable active"></div>
+                        <div id="chatbutton" class="barbutton clickable" role="button" tabindex="0" aria-label="Chat"></div>
+                        <div id="achievementsbutton" class="barbutton clickable" role="button" tabindex="0" aria-label="Achievements"></div>
+                        <div id="helpbutton" class="barbutton clickable" role="button" tabindex="0" aria-label="What is BrowserQuest?"></div>
+                        <div id="mutebutton" class="barbutton clickable active" role="button" tabindex="0" aria-label="Sound"></div>
                     </div>
     			</div>
 				<div id="chatbox">
 				    <form action="none" method="get" accept-charset="utf-8">
-					    <input id="chatinput" class="gp" type="text" maxlength="60">
+					    <input id="chatinput" class="gp" type="text" maxlength="60" aria-label="Chat message" autocomplete="off">
 				    </form>
 				</div>
                 <div id="population">
@@ -286,11 +286,11 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
 		<footer>
 		    <div id="sharing" class="clickable">
 		      Share this on 
-              <a href="http://twitter.com/share?url=http%3A%2F%2Fbrowserquest.mozilla.org&amp;text=Mozilla%27s%20BrowserQuest%3A%20HTML5%20massively%20multiplayer%20adventure%20game%20%23demo%20%23websockets&amp;related=glecollinet:Creators%20of%20BrowserQuest%2Cwhatthefranck" class="twitter"></a>
-              <a href="http://www.facebook.com/share.php?u=http://browserquest.mozilla.org/" class="facebook"></a>
+              <a href="http://twitter.com/share?url=http%3A%2F%2Fbrowserquest.mozilla.org&amp;text=Mozilla%27s%20BrowserQuest%3A%20HTML5%20massively%20multiplayer%20adventure%20game%20%23demo%20%23websockets&amp;related=glecollinet:Creators%20of%20BrowserQuest%2Cwhatthefranck" class="twitter" aria-label="Twitter"></a>
+              <a href="http://www.facebook.com/share.php?u=http://browserquest.mozilla.org/" class="facebook" aria-label="Facebook"></a>
 		    </div>
 		    <div id="credits-link" class="clickable">
-		      – <span id="toggle-credits">Credits</span>
+		      – <span id="toggle-credits" role="button" tabindex="0">Credits</span>
 		    </div>
 		</footer>
 		
@@ -302,7 +302,7 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                 <span class="achievement-name">???</span>
                 <span class="achievement-description">???</span>
                 <div class="achievement-sharing">
-                  <a href="" class="twitter"></a>
+                  <a href="" class="twitter" aria-label="Share on Twitter"></a>
                 </div>
             </li>
         </ul>
