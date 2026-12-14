@@ -41,11 +41,16 @@ q:before, q:after {
 	outline: 2px solid #fce045;
 	outline-offset: 2px;
 }
-/* The sparks, the blinking and the bouncing are decoration. */
+/* The sparks, the blinking and the bouncing are decoration, and so are the
+   slides and the fades of the menus: without them, panels simply appear.
+   The durations are not zero, so that the end of each is still announced. */
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after {
 		animation-duration: 0.01ms !important;
+		animation-delay: 0s !important;
 		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		transition-delay: 0s !important;
 	}
 }
 
