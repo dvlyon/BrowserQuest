@@ -32,7 +32,12 @@ Production build
 
     npm run build
 
-This creates a `client-build/` directory containing a production-ready version of the client. It has no dependencies on any other file or folder in the repository. The game server can serve it (see `DEPLOYING.md`), or it can be deployed to any static host, in which case set `VITE_BQ_HOST` and `VITE_BQ_PORT` to the game server's address when building. Use `npm run preview` to try the build locally.
+This creates a `client-build/` directory containing a production-ready version of the client. It has no dependencies on any other file or folder in the repository. The game server can serve it (see `DEPLOYING.md`), or it can be deployed to any static host, in which case set `VITE_BQ_HOST` and `VITE_BQ_PORT` to the game server's address when building. To try the build locally with `npm run preview`, build it for the game server's port first, since the preview server is not the game server:
+
+    VITE_BQ_PORT=8000 npm run build
+    npm run preview
+
+Or let the game server serve the build, as it does in production: set `client_dir` to `./client-build` in `server/config_local.json` and open http://localhost:8000/.
 
 
 Notes

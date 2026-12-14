@@ -5,7 +5,9 @@
 // build expects the game server on the port of the page too: the server which
 // serves it (see client_dir in the server documentation), or a proxy in front
 // of both. The dev server is not the game server, which is then expected on
-// port 8000. The connection is secure (wss) when the page is (https).
+// port 8000. Neither is `npm run preview`, which serves a build: set
+// VITE_BQ_PORT=8000 when building for it. The connection is secure (wss) when
+// the page is (https).
 //
 // This can be overridden at dev/build time with Vite env vars (e.g. in a
 // .env.local file next to vite.config.js, or on the command line):
