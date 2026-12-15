@@ -6,7 +6,7 @@
  * module makes the first ones behave as buttons for the keyboard, keeps the
  * second ones out of reach while they cannot be seen, and tells assistive
  * technology about the state of both. The game world itself, drawn on a
- * canvas, is played with a pointer.
+ * canvas, has its own keys: see keyboard.ts.
  */
 
 /** Elements which are faded out, not removed, when they are not shown. */

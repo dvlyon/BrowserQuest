@@ -41,6 +41,10 @@ q:before, q:after {
 	outline: 2px solid #fce045;
 	outline-offset: 2px;
 }
+/* The world fills its frame, which hides what is drawn around it. */
+#foreground:focus-visible {
+	outline-offset: -2px;
+}
 /* The sparks, the blinking and the bouncing are decoration, and so are the
    slides and the fades of the menus: without them, panels simply appear.
    The durations are not zero, so that the end of each is still announced. */
@@ -185,6 +189,8 @@ footer, header, hgroup, menu, nav, section {
     
     #instructions {position:absolute;top:50%;left:50%;z-index:1000;font-family:'GraphicPixel';pointer-events:none;opacity:0;transition:0.4s top ease, 0.4s opacity linear;}
     #instructions.active, #achievements.active {opacity:1;pointer-events:auto;}
+    /* A line which fills the list would run off the torn edge of the parchment. */
+    #instructions ul {padding-right:5%;}
     
     #weapon, #armor {image-rendering:crisp-edges;image-rendering:pixelated;}
 
