@@ -35,7 +35,8 @@ export const Messages = {
     OPEN: 25,
     CHECK: 26,
     TALK: 27,
-    ACHIEVEMENT: 28
+    ACHIEVEMENT: 28,
+    CHARACTER: 29
 } as const;
 
 export type MessageType = (typeof Messages)[keyof typeof Messages];

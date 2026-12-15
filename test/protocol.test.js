@@ -189,6 +189,58 @@ describe('game server protocol', () => {
             assert.deepEqual([position.x, position.y], [second.x, second.y]);
         });
 
+        describe('recovery code', () => {
+            /** Asks which character a code is the code of, as a browser which was given one does. */
+            async function ask(code) {
+                const client = connect();
+
+                await client.next((m) => m === 'go');
+                client.send([M.CHARACTER, code]);
+                const answer = await client.nextOfType(M.CHARACTER);
+                await client.waitForClose();
+                return answer;
+            }
+
+            test('the token of a character tells which one it is, without entering the game', async () => {
+                const player = await join('wanderer');
+                await player.close();
+                await eventually(async () => (await server.status())[0] === 0, 'the player to leave');
+
+                assert.deepEqual(await ask(player.token), [M.CHARACTER, 'wanderer', E.CLOTHARMOR, E.SWORD1]);
+                assert.deepEqual(await server.status(), [0, 0]);
+
+                // Another browser can then play it with that token, as the first one does.
+                const elsewhere = await join('whoever', player.token);
+                assert.equal(elsewhere.name, 'wanderer');
+                assert.equal(elsewhere.newToken, '');
+            });
+
+            test('a code which is not one tells nothing, and starts no character', async () => {
+                assert.deepEqual(await ask('not-a-real-code'), [M.CHARACTER]);
+                assert.deepEqual(await ask(''), [M.CHARACTER]);
+                assert.deepEqual(await ask('x'.repeat(65)), [M.CHARACTER]);
+
+                // Had the question started a character, the code would now be its token.
+                const player = await join('tester', 'not-a-real-code');
+                assert.match(player.newToken, /^[\w-]{32}$/);
+            });
+
+            test('asking is for a browser which is not in the game: a player who does is closed', async () => {
+                const player = await join();
+
+                player.send([M.CHARACTER, player.token]);
+                await player.waitForClose();
+            });
+
+            test('a question with anything but a code closes the connection', async () => {
+                const client = connect();
+
+                await client.next((m) => m === 'go');
+                client.send([M.CHARACTER, 12345]);
+                await client.waitForClose();
+            });
+        });
+
         test('equipment picked up is kept with the character', async () => {
             const player = await join();
 

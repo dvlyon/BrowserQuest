@@ -37,6 +37,11 @@ export type OpenMessage = [type: M["OPEN"], chestId: number];
 export type CheckMessage = [type: M["CHECK"], checkpointId: number];
 /** The player talked to a non-player character it stands next to. */
 export type TalkMessage = [type: M["TALK"], npcId: number];
+/**
+ * Sent in place of HELLO, by a browser which was given the token of a character
+ * as a recovery code: asks which character it is, without entering the game.
+ */
+export type CharacterRequest = [type: M["CHARACTER"], token: string];
 
 export type ClientMessage =
     | HelloMessage
@@ -51,7 +56,8 @@ export type ClientMessage =
     | TeleportRequest
     | OpenMessage
     | CheckMessage
-    | TalkMessage;
+    | TalkMessage
+    | CharacterRequest;
 
 // ======= Server to client ========
 
@@ -95,6 +101,12 @@ export type DestroyMessage = [type: M["DESTROY"], id: number];
 export type BlinkMessage = [type: M["BLINK"], itemId: number];
 /** The receiving player just got an achievement. */
 export type AchievementMessage = [type: M["ACHIEVEMENT"], id: number];
+/**
+ * The answer to a CHARACTER request, after which the server closes the
+ * connection: the character the token gives access to, or nothing but the
+ * type when there is none.
+ */
+export type CharacterMessage = [type: M["CHARACTER"], name: string, armor: number, weapon: number] | [type: M["CHARACTER"]];
 
 export type ServerMessage =
     | WelcomeMessage
@@ -115,7 +127,8 @@ export type ServerMessage =
     | ListMessage
     | DestroyMessage
     | BlinkMessage
-    | AchievementMessage;
+    | AchievementMessage
+    | CharacterMessage;
 
 /** What the server puts in one frame. */
 export type ServerFrame = ServerMessage | ServerMessage[];

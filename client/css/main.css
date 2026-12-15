@@ -213,12 +213,22 @@ footer, header, hgroup, menu, nav, section {
     
 	#bubbles a {pointer-events:auto;text-decoration:none;color:#fcda5c;}
 
-    #create-new span:hover, #cancel span:hover {cursor:pointer;color:#d83939;}
-    #create-new span span {color:#b2af9b;}
-    #create-new span span:hover {color:#b2af9b;}
+    #create-new span:hover, #cancel span:hover, #recover span:hover, #show-code span:hover, #recovery-action span:hover, #recovery-back span:hover {cursor:pointer;color:#d83939;}
+    #create-new span span, #recover span span {color:#b2af9b;}
+    #create-new span span:hover, #recover span span:hover {color:#b2af9b;}
     #playername {color:#fff;}
+    #show-code, #recover, #recovery-back {font-size:0.8em;margin-top:0.4em;}
+    /* Room for the line under the play button. */
+    #createcharacter #character {margin-top:0.5em;}
+    #recover {margin-top:0;}
+    #recovery-action {margin-top:0.6em;}
+    #recovery #recovery-text {width:80%;margin-left:auto;margin-right:auto;margin-top:1em;font-size:0.8em;line-height:1.3em;}
+    #recovery #recovery-message {margin-top:0.5em;min-height:1.3em;font-size:0.8em;line-height:1.3em;}
+    #recovery #recovery-message.error {color:#d83939;}
+    /* A code is read and typed letter by letter: in a plain font, which tells l from I and 0 from O. */
+    #parchment #recoverycode {width:80%;margin-top:0.6em;animation:none;font-family:ui-monospace, Menlo, Consolas, monospace;font-size:0.8em;color:#373737;background:rgba(255,255,255,0.4);}
 
-    #credits, #loadcharacter, #confirmation, #death, #error, #about {position:absolute;left:50%;text-align:center;font-family:'GraphicPixel', sans-serif;z-index:1000;}
+    #credits, #loadcharacter, #confirmation, #recovery, #death, #error, #about {position:absolute;left:50%;text-align:center;font-family:'GraphicPixel', sans-serif;z-index:1000;}
     
     #playerimage {image-rendering: crisp-edges; image-rendering: pixelated;}
     
@@ -279,8 +289,8 @@ footer, header, hgroup, menu, nav, section {
     .animate .parchment-left {animation:parchleft 1s ease 1;}
     .animate .parchment-right {animation:parchright 1s ease 1;}
 
-    #credits, #createcharacter, #loadcharacter, #confirmation, #death, #error, #about {opacity:0;pointer-events:none;transition:none;}
-    .credits #credits, .createcharacter #createcharacter, .loadcharacter #loadcharacter, .confirmation #confirmation, .death #death, .error #error, .about #about {opacity:1;pointer-events:auto;transition:0.5s opacity linear;}
+    #credits, #createcharacter, #loadcharacter, #confirmation, #recovery, #death, #error, #about {opacity:0;pointer-events:none;transition:none;}
+    .credits #credits, .createcharacter #createcharacter, .loadcharacter #loadcharacter, .confirmation #confirmation, .recovery #recovery, .death #death, .error #error, .about #about {opacity:1;pointer-events:auto;transition:0.5s opacity linear;}
 
 /* States & Transitions */
 
@@ -288,7 +298,7 @@ footer, header, hgroup, menu, nav, section {
     #mask, #logo, #parchment {opacity:0;}
     .intro #logo, .intro #parchment {opacity:1;}
 
-    .game #confirmation, .game #loadcharacter, .game #createcharacter, .game #error {display:none;}
+    .game #confirmation, .game #recovery, .game #loadcharacter, .game #createcharacter, .game #error {display:none;}
 
     .game #parchment {z-index:0;transition:0.5s opacity linear 0.5s, 0s z-index linear 1s;top:50%;}
     .game #credits, .game #death, .game #about {opacity:0;transition:0s opacity linear 0s;}
@@ -358,7 +368,7 @@ footer, header, hgroup, menu, nav, section {
         #logo, #logosparks, .left-ornament, .right-ornament, #character, #character div, .button, .button div, #respawn, #scroll, #instructions, .icon, .avatar, .close, #note, .ribbon .top, .ribbon .bottom, #about .img, .ext-link {background-size:1266px auto;}
         #logo {height:126px;width:687px;position:absolute;top:10%;left:50%;margin-left:-344px;z-index:3;}
         #logosparks {width:687px;height:126px;z-index:4;animation:logo3 .8s steps(6, end) infinite;}
-        #parchment, #loadcharacter, #confirmation, #error {width:1266px;height:546px;position:absolute;top:55%;left:50%;margin-left:-633px;margin-top:-273px;font-size:30px;text-align:center;z-index:2;}
+        #parchment, #loadcharacter, #confirmation, #recovery, #error {width:1266px;height:546px;position:absolute;top:55%;left:50%;margin-left:-633px;margin-top:-273px;font-size:30px;text-align:center;z-index:2;}
         #parchment h1 {margin-top:60px;font-weight:normal;}
         .left-ornament, .right-ornament {height:36px;width:93px;display:inline-block;margin:0 20px;position:relative;top:12px;}
         .left-ornament {background-position:-1062px 0;}
@@ -374,10 +384,10 @@ footer, header, hgroup, menu, nav, section {
         .play.loading img {margin-top:-16px;margin-left:-16px;height:32px;width:32px;}
         .stroke, .achievement-name {text-shadow:3px 3px 0 #373737, 3px -3px 0 #373737, 0 3px 0 #373737, 3px 0 0 #373737, -3px 3px 0 #373737, -3px -3px 0 #373737, 0 -3px 0 #373737, 0 3px 0 #373737, -3px 0 0 #373737;}
 
-        #loadcharacter h1, #confirmation h1, #error h1 {margin-top:30px;}
+        #loadcharacter h1, #confirmation h1, #recovery h1, #error h1 {margin-top:30px;}
         #playername {margin-top:15px;}
         .loadcharacter .play, .confirmation .delete {margin:15px auto 15px auto;}
-        #confirmation p, #error p {font-size:30px;margin-top:60px;line-height:40px;}
+        #confirmation p, #recovery p, #error p {font-size:30px;margin-top:60px;line-height:40px;}
         #error p {width:70%;margin:60px auto 0;}
         .button.delete {background-position:-687px -153px;}
         .button.delete:active {background-position:0 -2178px;}
@@ -518,7 +528,7 @@ footer, header, hgroup, menu, nav, section {
         #logo, #logosparks, .left-ornament, .right-ornament, #character, #character div, .button, .button div, #respawn, #scroll, #instructions, .icon, .avatar, .close, #note, .ribbon .top, .ribbon .bottom, #about .img, .ext-link {background-size:844px auto;}
         #logo {height:84px;width:458px;position:absolute;top:10%;left:50%;margin-left:-229px;z-index:3;}
         #logosparks {width:458px;height:84px;z-index:4;animation:logo2 .8s steps(6, end) infinite;}
-        #parchment, #loadcharacter, #confirmation, #error {width:844px;height:364px;position:absolute;top:55%;left:50%;margin-left:-422px;margin-top:-182px;font-size:20px;text-align:center; z-index:2;}
+        #parchment, #loadcharacter, #confirmation, #recovery, #error {width:844px;height:364px;position:absolute;top:55%;left:50%;margin-left:-422px;margin-top:-182px;font-size:20px;text-align:center; z-index:2;}
         #parchment h1 {margin-top:40px;font-weight:normal;}
         .left-ornament, .right-ornament {height:24px;width:62px;display:inline-block;margin:0 15px;position:relative;top:7px;}
         .left-ornament {background-position:-708px 0;}
@@ -534,10 +544,10 @@ footer, header, hgroup, menu, nav, section {
         .play.loading img {margin-top:-12px;margin-left:-12px;height:24px;width:24px;}
         .stroke, .achievement-name {text-shadow:2px 2px 0 #373737, 2px -2px 0 #373737, 0 2px 0 #373737, 2px 0 0 #373737, -2px 2px 0 #373737, -2px -2px 0 #373737, 0 -2px 0 #373737, 0 2px 0 #373737, -2px 0 0 #373737;}
         
-        #loadcharacter h1, #confirmation h1, #error h1 {margin-top:20px;}
+        #loadcharacter h1, #confirmation h1, #recovery h1, #error h1 {margin-top:20px;}
         #playername {margin-top:10px;}
         .loadcharacter .play, .confirmation .delete {margin:10px auto 10px auto;}
-        #confirmation p, #error p {font-size:20px;margin-top:40px;line-height:30px;}
+        #confirmation p, #recovery p, #error p {font-size:20px;margin-top:40px;line-height:30px;}
         #error p {width:70%;margin:40px auto 0;}
         .button.delete {background-position:-458px -102px;}
         .button.delete:active {background-position:0 -1452px;}
@@ -678,7 +688,7 @@ footer, header, hgroup, menu, nav, section {
         #logo, #logosparks, .left-ornament, .right-ornament, #character, #character div, .button, .button div, #respawn, #scroll, #instructions, .icon, .avatar, .close, #note, .ribbon .top, .ribbon .bottom, #about .img, .ext-link {background-size:844px auto;}
         #logo {height:84px;width:458px;position:absolute;top:10%;left:50%;margin-left:-229px;z-index:3;}
         #logosparks {width:458px;height:84px;z-index:4;animation:logo2 .8s steps(6, end) infinite;}
-        #parchment, #loadcharacter, #confirmation, #error {width:844px;height:364px;position:absolute;top:55%;left:50%;margin-left:-422px;margin-top:-182px;font-size:20px;text-align:center; z-index:2;}
+        #parchment, #loadcharacter, #confirmation, #recovery, #error {width:844px;height:364px;position:absolute;top:55%;left:50%;margin-left:-422px;margin-top:-182px;font-size:20px;text-align:center; z-index:2;}
         #parchment h1 {margin-top:40px;font-weight:normal;}
         .left-ornament, .right-ornament {height:24px;width:62px;display:inline-block;margin:0 15px;position:relative;top:7px;}
         .left-ornament {background-position:-708px 0;}
@@ -694,10 +704,10 @@ footer, header, hgroup, menu, nav, section {
         .play.loading img {margin-top:-12px;margin-left:-12px;height:24px;width:24px;}
         .stroke, .achievement-name {text-shadow:2px 2px 0 #373737, 2px -2px 0 #373737, 0 2px 0 #373737, 2px 0 0 #373737, -2px 2px 0 #373737, -2px -2px 0 #373737, 0 -2px 0 #373737, 0 2px 0 #373737, -2px 0 0 #373737;}
         
-        #loadcharacter h1, #confirmation h1, #error h1 {margin-top:20px;}
+        #loadcharacter h1, #confirmation h1, #recovery h1, #error h1 {margin-top:20px;}
         #playername {margin-top:10px;}
         .loadcharacter .play, .confirmation .delete {margin:10px auto 10px auto;}
-        #confirmation p, #error p {font-size:20px;margin-top:40px;line-height:30px;}
+        #confirmation p, #recovery p, #error p {font-size:20px;margin-top:40px;line-height:30px;}
         #error p {width:70%;margin:40px auto 0;}
         .button.delete {background-position:-458px -102px;}
         .button.delete:active {background-position:0 -1452px;}
@@ -834,7 +844,7 @@ footer, header, hgroup, menu, nav, section {
         #logo, #logosparks, .left-ornament, .right-ornament, #character, #character div, .button, .button div, #respawn, #scroll, #instructions, .icon, .avatar, .close, #note, .ribbon .top, .ribbon .bottom, #about .img, .ext-link {background-size:422px auto;}
         #logo {height:42px;width:229px;position:absolute;top:10%;left:50%;margin-left:-114px;z-index:3;}
         #logosparks {width:229px;height:42px;z-index:4;animation:logo1 .8s steps(6, end) infinite;}
-        #parchment, #loadcharacter, #confirmation, #error {width:422px;height:182px;position:absolute;top:50%;left:50%;margin-left:-211px;margin-top:-91px;font-size:10px;text-align:center;z-index:2;}
+        #parchment, #loadcharacter, #confirmation, #recovery, #error {width:422px;height:182px;position:absolute;top:50%;left:50%;margin-left:-211px;margin-top:-91px;font-size:10px;text-align:center;z-index:2;}
         #parchment h1, #instructions h1 {margin-top:20px;font-weight:normal;}
         .left-ornament, .right-ornament {height:12px;width:31px;display:inline-block;margin:0 10px;position:relative;top:3px;}
         .left-ornament {background-position:-354px 0;}
@@ -850,10 +860,10 @@ footer, header, hgroup, menu, nav, section {
         .play.loading img {margin-top:-8px;margin-left:-8px;height:16px;width:16px;}
         .stroke, .achievement-name {text-shadow:1px 1px 0 #373737, 1px -1px 0 #373737, 0 1px 0 #373737, 1px 0 0 #373737, -1px 1px 0 #373737, -1px -1px 0 #373737, 0 -1px 0 #373737, 0 1px 0 #373737, -1px 0 0 #373737;}
         
-        #loadcharacter h1, #confirmation h1, #error h1 {margin-top:20px;}
+        #loadcharacter h1, #confirmation h1, #recovery h1, #error h1 {margin-top:20px;}
         #playername {margin-top:5px;}
         .loadcharacter .play, .confirmation .delete {margin:5px auto 5px auto;}
-        #confirmation p, #error p {font-size:10px;margin-top:20px;line-height:20px;}
+        #confirmation p, #recovery p, #error p {font-size:10px;margin-top:20px;line-height:20px;}
         #error p {width:70%;margin:40px auto 0;}
         .button.delete {background-position:-229px -51px;}
         .button.delete:active {background-position:0 -726px;}
@@ -996,7 +1006,7 @@ footer, header, hgroup, menu, nav, section {
         .game #container {display:block;padding:0;}
         #mask, #fade {display:none;}
         .game.death #parchment {display:block;}
-        .game .createcharacter #createcharacter, .game .loadcharacter #loadcharacter, .game .confirmation #confirmation, .game .error #error {display:none;}
+        .game .createcharacter #createcharacter, .game .loadcharacter #loadcharacter, .game .confirmation #confirmation, .game .recovery #recovery, .game .error #error {display:none;}
         
 		.ribbon {display:none;}
         
@@ -1039,21 +1049,25 @@ footer, header, hgroup, menu, nav, section {
 		
 		#parchment.animate {animation:none;}
 		
-		#loadcharacter, #confirmation, #createcharacter, #error {display:none;margin-top:0;margin-left:0;left:0;width:auto;}
-		.loadcharacter #loadcharacter, .confirmation #confirmation, .createcharacter #createcharacter, .error #error {display:block;width:100%;}
+		#loadcharacter, #confirmation, #recovery, #createcharacter, #error {display:none;margin-top:0;margin-left:0;left:0;width:auto;}
+		.loadcharacter #loadcharacter, .confirmation #confirmation, .recovery #recovery, .createcharacter #createcharacter, .error #error {display:block;width:100%;}
 		
-		#loadcharacter h1, #confirmation h1, #error h1 {font-size:12px;font-weight:normal;}
+		#loadcharacter h1, #confirmation h1, #recovery h1, #error h1 {font-size:12px;font-weight:normal;}
 		
-		#loadcharacter, #confirmation, #error {height:auto;}
+		#loadcharacter, #confirmation, #recovery, #error {height:auto;}
 	
-	    #loadcharacter h1, #confirmation h1, #createcharacter h1, #error h1 {font-size:12px;}
+	    #loadcharacter h1, #confirmation h1, #recovery h1, #createcharacter h1, #error h1 {font-size:12px;}
 	    #createcharacter{padding-bottom:20px;}
 		#playername {font-size:20px;margin:10px 0px;}
 		#create-new {margin:20px 0px;font-size:16px;}
+		#recover, #show-code, #recovery-action, #recovery-back {margin:14px 0;font-size:16px;}
+		#recovery #recovery-text, #recovery #recovery-message {margin-top:10px;font-size:12px;line-height:16px;}
+		#recovery #recovery-message.error {color:#ff9d94;}
+		#parchment #recoverycode {font-size:13px;height:30px;border:1px dashed #b2af9b;color:#eee;background:rgba(0,0,0,0.2);}
 		.button.delete {background-position:-612px -1398px;}
 		.button.delete:active {background-position:-250px -1452px;}
-		#confirmation, #error {top:70%;}
-		#confirmation p, #error p {margin:10px 0;line-height:12px;font-size:12px;}
+		#confirmation, #recovery, #error {top:70%;}
+		#confirmation p, #recovery p, #error p {margin:10px 0;line-height:12px;font-size:12px;}
 		#cancel {font-size:20px;margin:20px 0;}
 		
 		#playerimage {display:none;}
@@ -1142,5 +1156,5 @@ footer, header, hgroup, menu, nav, section {
 /* Workarounds for chrome windows bugs */
 
     .windows #parchment, .windows #parchment input, .windows #notifications, .windows #instructions, .windows #achievements, .windows #achievement-notification, 
-    .windows #playercount, .windows #credits, .windows #loadcharacter, .windows #confirmation, .windows #death, .windows #error, .windows #about, 
+    .windows #playercount, .windows #credits, .windows #loadcharacter, .windows #confirmation, .windows #recovery, .windows #death, .windows #error, .windows #about, 
     .windows #parchment p, .windows #portrait p, .windows .alert, .windows footer, .windows .bubble p, .windows #population {font-family:'AdvoCut';}

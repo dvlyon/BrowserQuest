@@ -4,6 +4,7 @@ import log from './lib/log.ts';
 import { TRANSITIONEND } from './util.ts';
 import Storage from './storage.ts';
 import * as A11y from './a11y.ts';
+import { askCharacter, cleanCode } from './recovery.ts';
 import type { Config } from './config.ts';
 import type Game from './game.ts';
 
@@ -29,6 +30,8 @@ class App {
     $playButton: JQuery;
     $playDiv: JQuery;
     messageTimer?: TimeoutId;
+    /** True while the server is being asked about a recovery code. */
+    isRecovering = false;
 
     /** Set by setGame(). */
     game!: Game;
@@ -59,6 +62,8 @@ class App {
         this.isDesktop = !(this.isMobile || this.isTablet);
         this.supportsWorkers = !!window.Worker;
         this.ready = true;
+        // Recovery asks the game server itself, which a dispatcher is not.
+        $('#recover, #show-code').toggle(!this.config.dispatcher);
     }
 
     center(): void {
@@ -185,7 +190,7 @@ class App {
     }
 
     toggleButton(): void {
-        var name = $('#parchment input').val() as string | undefined,
+        var name = $('#nameinput').val() as string | undefined,
             $play = $('#createcharacter .play');
 
         if(name && name.length > 0) {
@@ -488,6 +493,90 @@ class App {
 
     	var newwindow = window.open(url,'name','height=' + popupHeight + ',width=' + popupWidth + ',top=' + top + ',left=' + left);
     	if (newwindow && newwindow.focus) {newwindow.focus()}
+    }
+
+    /** Shows on the start screen the character this browser keeps, if it keeps one. */
+    showStoredPlayer(): void {
+        var player = this.storage.data.player;
+
+        if(this.storage.data.hasAlreadyPlayed && player.name !== "") {
+            $('#playername').text(player.name);
+            // A character recovered from another browser has no picture until it is played here.
+            if(player.image !== "") {
+                $('#playerimage').attr('src', player.image).css('visibility', '');
+            } else {
+                $('#playerimage').removeAttr('src').css('visibility', 'hidden');
+            }
+        }
+    }
+
+    /**
+     * Opens the recovery code screen: to show the code of the character this
+     * browser keeps, or to enter the code of a character kept by another one.
+     */
+    showRecovery(mode: 'show' | 'enter'): void {
+        var player = this.storage.data.player,
+            $code = $('#recoverycode');
+
+        $('#recovery').removeClass('show enter').addClass(mode);
+        this.showRecoveryMessage('');
+        if(mode === 'show') {
+            $('#recovery-title').text('Your recovery code');
+            $('#recovery-text').text('Enter this code in another browser to play ' + player.name
+                                     + ' there. Keep it secret: whoever has it can play your character.');
+            $code.val(player.token).prop('readOnly', true);
+            $('#recovery-action span').text('copy the code');
+            this.animateParchment('loadcharacter', 'recovery');
+        } else {
+            $('#recovery-title').text('Recover a character');
+            $('#recovery-text').text('Enter the recovery code which the browser you played in shows for your character.');
+            $code.val('').prop('readOnly', false);
+            $('#recovery-action span').text('find my character');
+            this.animateParchment('createcharacter', 'recovery');
+        }
+    }
+
+    /** Says how it went under the recovery code. */
+    private showRecoveryMessage(text: string, isError = false): void {
+        $('#recovery-message').text(text).toggleClass('error', isError);
+    }
+
+    /** The button of the recovery code screen: copies the code shown, or looks for the character of the code entered. */
+    submitRecovery(): void {
+        var self = this,
+            code = cleanCode($('#recoverycode').val() as string);
+
+        if($('#recovery').hasClass('show')) {
+            // Selected, the code can be copied by hand where the page is not allowed to
+            // write to the clipboard: there is no clipboard at all on a page served without https.
+            ($('#recoverycode')[0] as HTMLInputElement).select();
+            (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(function() {
+                self.showRecoveryMessage('Copied.');
+            }, function() {
+                self.showRecoveryMessage('The code is selected: copy it from here.');
+            });
+            return;
+        }
+        if(code === '' || this.isRecovering) {
+            return;
+        }
+
+        this.isRecovering = true;
+        this.showRecoveryMessage('Looking for your character...');
+        askCharacter(this.config, code).then(function(character) {
+            self.isRecovering = false;
+            if(character) {
+                self.storage.adoptPlayer(character.name, code, character.armor, character.weapon);
+                self.showStoredPlayer();
+                self.showRecoveryMessage('');
+                self.animateParchment('recovery', 'loadcharacter');
+            } else {
+                self.showRecoveryMessage('No character has this code.', true);
+            }
+        }, function() {
+            self.isRecovering = false;
+            self.showRecoveryMessage('The server could not be reached. Try again later.', true);
+        });
     }
 
     animateParchment(origin: string, destination: string): void {
