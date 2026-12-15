@@ -15,6 +15,7 @@ import {
 } from "../../shared/src/gametypes.ts";
 import type { ClientMessage, ServerMessage } from "../../shared/src/protocol.ts";
 import type CharacterStore from "./characters.ts";
+import { Budget } from "./ratelimit.ts";
 import type { WindowLimiter } from "./ratelimit.ts";
 import type { Character as StoredCharacter } from "./characters.ts";
 import type Checkpoint from "./checkpoint.ts";
@@ -50,6 +51,15 @@ const OPEN_RANGE = 2;
  * real path, which the server does not know.
  */
 const CHECKPOINT_RANGE = 4;
+/**
+ * How many tiles the server looks at to find the ways of one player: this
+ * many at once, and this many more each second. A walk across open ground
+ * costs a few dozen; the longest detours of the map cost 15,000, and take the
+ * player half a minute to walk. Only a client which asks for such detours
+ * many times a second, which a player cannot, runs out and is refused.
+ */
+const PATH_SEARCH_BURST = 100000;
+const PATH_SEARCH_PER_SECOND = 50000;
 
 export default class Player extends Character {
     private readonly server: World;
@@ -80,6 +90,8 @@ export default class Player extends Character {
     isInvincible = false;
     /** Where the player is walking, to check what it asks for against where it can be. */
     private readonly travel = new Travel();
+    /** Bounds the work the player can make the server do to find its ways. */
+    private readonly pathSearches = new Budget(PATH_SEARCH_BURST, PATH_SEARCH_PER_SECOND, performance.now());
     private lastHitAt = -Infinity;
 
     private exit_callback: (() => void) | null = null;
@@ -214,8 +226,7 @@ export default class Player extends Character {
             case M.MOVE: {
                 const [, x, y] = message;
 
-                if(this.move_callback && this.server.isValidPosition(x, y) && this.canReach(x, y)) {
-                    this.walkTo(x, y);
+                if(this.move_callback && this.server.isValidPosition(x, y) && this.canReach(x, y) && this.walkTo(x, y)) {
                     this.clearTarget();
 
                     this.broadcast(new Messages.Move(this));
@@ -229,8 +240,7 @@ export default class Player extends Character {
 
                 // The client walks onto the item.
                 if(this.lootmove_callback && item && isItem(item.kind) && item.x === x && item.y === y
-                && this.server.isValidPosition(x, y) && this.canReach(x, y)) {
-                    this.walkTo(x, y);
+                && this.server.isValidPosition(x, y) && this.canReach(x, y) && this.walkTo(x, y)) {
                     this.clearTarget();
 
                     this.broadcast(new Messages.LootMove(this, item));
@@ -260,10 +270,9 @@ export default class Player extends Character {
                 }
                 if(!this.isWithin(HIT_RANGE, mob)) {
                     // The client follows its target when it moves, without saying so.
-                    if(this.target !== mob.id || !this.canReach(mob.x, mob.y)) {
+                    if(this.target !== mob.id || !this.canReach(mob.x, mob.y) || !this.walkNextTo(mob)) {
                         break;
                     }
-                    this.walkNextTo(mob);
                 }
                 // The position is where the player is going: it also has to be there by now.
                 if(!this.travel.hasArrived(now)) {
@@ -341,24 +350,48 @@ export default class Player extends Character {
         return this.isWithin(range, entity) && this.travel.hasArrived(performance.now());
     }
 
-    /** The player's position is where it is going: the client only tells where each walk ends. */
-    private walkTo(x: number, y: number): void {
-        this.travel.start(x, y, performance.now());
+    /**
+     * Starts the walk to a tile, when there is a way there from where the
+     * player is estimated to be. The player's position is where it is going:
+     * the client only tells where each walk ends.
+     */
+    private walkTo(x: number, y: number): boolean {
+        const now = performance.now();
+        const search = this.server.map.findPath(this.travel.estimate(now), { x, y }, this.pathSearches.available(now));
+
+        this.pathSearches.spend(search.visited);
+        if(!search.path) {
+            return false;
+        }
+        this.travel.start(search.path, now);
         this.setPosition(x, y);
+        return true;
     }
 
     /**
-     * Follows the player to the mob it attacks. The client walks next to its
-     * target without sending a MOVE, and other clients work that out from the
-     * ATTACK they get, so nothing is broadcast.
+     * Follows the player to the mob it attacks, on the closest side of it the
+     * player can walk to. The client walks next to its target without sending
+     * a MOVE, and other clients work that out from the ATTACK they get, so
+     * nothing is broadcast. False when the player has no way to the mob.
      */
-    private walkNextTo(mob: Mob): void {
-        if(!this.isWithin(1, mob)) {
-            const pos = this.server.findPositionNextTo(this, mob);
-
-            this.walkTo(pos.x, pos.y);
-            this.move_callback?.(pos.x, pos.y);
+    private walkNextTo(mob: Mob): boolean {
+        if(this.isWithin(1, mob)) {
+            return true;
         }
+
+        const from = this.travel.estimate(performance.now());
+        const steps = (tile: Position): number => Math.abs(tile.x - from.x) + Math.abs(tile.y - from.y);
+        const sides = [{ x: mob.x, y: mob.y - 1 }, { x: mob.x, y: mob.y + 1 }, { x: mob.x - 1, y: mob.y }, { x: mob.x + 1, y: mob.y }]
+            .filter((tile) => this.server.isValidPosition(tile.x, tile.y))
+            .sort((a, b) => steps(a) - steps(b));
+
+        for(const side of sides) {
+            if(this.walkTo(side.x, side.y)) {
+                this.move_callback?.(side.x, side.y);
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Takes a hit from a mob. */
@@ -373,9 +406,7 @@ export default class Player extends Character {
 
     /** The tile the player is estimated to be on, which is on its way when it is walking. */
     estimatedPosition(): Position {
-        const position = this.travel.estimate(performance.now());
-
-        return { x: Math.round(position.x), y: Math.round(position.y) };
+        return this.travel.estimate(performance.now());
     }
 
     /** Whether the player can be standing where the server has it, rather than still walking there. */

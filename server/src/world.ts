@@ -16,7 +16,6 @@ import { Entities, getKindAsString, getKindFromString, isItem, isMob, isNpc } fr
 import type { ServerMessage } from "../../shared/src/protocol.ts";
 import type Entity from "./entity.ts";
 import type { Message } from "./message.ts";
-import type { Position } from "./utils.ts";
 import type { WebsocketServer } from "./ws.ts";
 
 /**
@@ -683,16 +682,6 @@ export default class World {
     onMobMoveCallback(mob: Mob): void {
         this.pushToAdjacentGroups(mob.group, new Messages.Move(mob));
         this.handleEntityGroupMembership(mob);
-    }
-
-    findPositionNextTo(entity: Entity, target: Entity): Position {
-        for(;;) {
-            const pos = entity.getPositionNextTo(target);
-
-            if(this.isValidPosition(pos.x, pos.y)) {
-                return pos;
-            }
-        }
     }
 
     private initZoneGroups(): void {

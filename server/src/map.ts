@@ -68,6 +68,16 @@ export interface StaticChestData {
     i: number[];
 }
 
+/** What a search for a walk found, and what it cost. */
+export interface PathSearch {
+    /** The tiles of the shortest walk, both ends included. Undefined when there is none, or it was not found in time. */
+    path: Position[] | undefined;
+    /** Number of tiles the search looked at. */
+    visited: number;
+}
+
+const NEIGHBOURS = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
+
 // Not named Map, to avoid shadowing the built-in.
 /** Where a walk ends and how many steps it takes. */
 export interface Route extends Position {
@@ -85,6 +95,18 @@ export default class GameMap {
     staticEntities: Record<string, string> = {};
     /** Collision grid, as grid[y][x]: 1 when the tile cannot be walked on. */
     private grid: number[][] = [];
+    /**
+     * Which part of the map each tile belongs to, by tile index: two tiles
+     * have the same number when one can be walked to from the other, and a
+     * tile which cannot be walked on has -1.
+     */
+    private regions = new Int32Array(0);
+    // Working memory of findPath, kept between searches: a tile's values count
+    // only when its stamp is the number of the search under way.
+    private searchStamp = new Int32Array(0);
+    private searchSteps = new Int32Array(0);
+    private searchParent = new Int32Array(0);
+    private searchCount = 0;
 
     // The map is divided in zones; each zone is a "group" of entities which see each other.
     readonly zoneWidth = 28;
@@ -170,7 +192,119 @@ export default class GameMap {
                 }
                 this.grid.push(row);
             }
+            this.initRegions();
         }
+    }
+
+    /** Numbers the parts of the map which are cut off from each other. */
+    private initRegions(): void {
+        const size = this.width * this.height;
+        let count = 0;
+
+        this.regions = new Int32Array(size).fill(-1);
+        this.searchStamp = new Int32Array(size);
+        this.searchSteps = new Int32Array(size);
+        this.searchParent = new Int32Array(size);
+        this.searchCount = 0;
+
+        for(let start = 0; start < size; start += 1) {
+            if(this.regions[start] !== -1 || !this.isWalkable(start % this.width, Math.floor(start / this.width))) {
+                continue;
+            }
+            const stack = [start];
+
+            this.regions[start] = count;
+            while(stack.length > 0) {
+                const tile = stack.pop()!;
+                const x = tile % this.width;
+                const y = Math.floor(tile / this.width);
+
+                for(const [dx, dy] of NEIGHBOURS) {
+                    const next = (y + dy) * this.width + x + dx;
+
+                    if(this.isWalkable(x + dx, y + dy) && this.regions[next] === -1) {
+                        this.regions[next] = count;
+                        stack.push(next);
+                    }
+                }
+            }
+            count += 1;
+        }
+    }
+
+    /** Whether a character can stand on the tile. */
+    isWalkable(x: number, y: number): boolean {
+        return !this.isOutOfBounds(x, y) && this.grid[y]?.[x] !== 1;
+    }
+
+    /** Whether there is a walk from one tile to the other, however long. */
+    areConnected(a: Position, b: Position): boolean {
+        return this.isWalkable(a.x, a.y) && this.isWalkable(b.x, b.y)
+            && this.regions[a.y * this.width + a.x] === this.regions[b.y * this.width + b.x];
+    }
+
+    /**
+     * The shortest walk from one tile to another around obstacles, one step
+     * up, down, left or right at a time. The search gives up once it has
+     * looked at `maxVisited` tiles; two tiles with no walk between them cost
+     * nothing to tell apart.
+     */
+    findPath(from: Position, to: Position, maxVisited: number): PathSearch {
+        if(!this.areConnected(from, to)) {
+            return { path: undefined, visited: 0 };
+        }
+
+        const width = this.width;
+        const start = from.y * width + from.x;
+        const goal = to.y * width + to.x;
+        const distance = (tile: number): number =>
+            Math.abs(tile % width - to.x) + Math.abs(Math.floor(tile / width) - to.y);
+        // A*: tiles to look at, the most promising first. A tile's key is the
+        // length of the shortest walk which could go through it, then how far
+        // it still is from the goal, so that the search heads straight there.
+        const heap = new Heap();
+        const search = this.searchCount += 1;
+        let visited = 0;
+
+        this.searchStamp[start] = search;
+        this.searchSteps[start] = 0;
+        this.searchParent[start] = -1;
+        heap.push(distance(start) * KEY_BASE + distance(start), start);
+
+        while(heap.size > 0 && visited < maxVisited) {
+            const key = heap.topKey();
+            const tile = heap.pop();
+            const steps = this.searchSteps[tile]!;
+
+            if(key > (steps + distance(tile)) * KEY_BASE + distance(tile)) {
+                continue; // an entry left over from a longer way to this tile
+            }
+            visited += 1;
+            if(tile === goal) {
+                const path: Position[] = [];
+
+                for(let t = tile; t !== -1; t = this.searchParent[t]!) {
+                    path.push({ x: t % width, y: Math.floor(t / width) });
+                }
+                return { path: path.reverse(), visited };
+            }
+
+            const x = tile % width;
+            const y = Math.floor(tile / width);
+
+            for(const [dx, dy] of NEIGHBOURS) {
+                const next = (y + dy) * width + x + dx;
+
+                if(this.isWalkable(x + dx, y + dy)
+                && (this.searchStamp[next] !== search || steps + 1 < this.searchSteps[next]!)) {
+                    this.searchStamp[next] = search;
+                    this.searchSteps[next] = steps + 1;
+                    this.searchParent[next] = tile;
+                    heap.push((steps + 1 + distance(next)) * KEY_BASE + distance(next), next);
+                }
+            }
+        }
+        return { path: undefined, visited };
     }
 
     isOutOfBounds(x: number, y: number): boolean {
@@ -284,7 +418,7 @@ export default class GameMap {
                 if(isGoal(tile.x, tile.y)) {
                     return { x: tile.x, y: tile.y, steps: walked };
                 }
-                for(const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+                for(const [dx, dy] of NEIGHBOURS) {
                     const nx = tile.x + dx;
                     const ny = tile.y + dy;
 
@@ -324,4 +458,79 @@ function pos(x: number, y: number): Position {
 
 function equalPositions(pos1: Position, pos2: Position): boolean {
     return pos1.x === pos2.x && pos1.y === pos2.y;
+}
+
+/** Above any distance between two tiles of a map, to pack two distances in one key. */
+const KEY_BASE = 4096;
+
+/** Tiles ordered by a key, the smallest first. */
+class Heap {
+    private readonly keys: number[] = [];
+    private readonly tiles: number[] = [];
+
+    get size(): number {
+        return this.keys.length;
+    }
+
+    topKey(): number {
+        return this.keys[0]!;
+    }
+
+    push(key: number, tile: number): void {
+        let i = this.keys.length;
+
+        this.keys.push(key);
+        this.tiles.push(tile);
+        while(i > 0) {
+            const parent = (i - 1) >> 1;
+
+            if(this.keys[parent]! <= this.keys[i]!) {
+                break;
+            }
+            this.swap(i, parent);
+            i = parent;
+        }
+    }
+
+    /** Removes the tile with the smallest key, and returns it. */
+    pop(): number {
+        const top = this.tiles[0]!;
+        const key = this.keys.pop()!;
+        const tile = this.tiles.pop()!;
+
+        if(this.keys.length > 0) {
+            let i = 0;
+
+            this.keys[0] = key;
+            this.tiles[0] = tile;
+            for(;;) {
+                const left = 2 * i + 1;
+                const right = left + 1;
+                let smallest = i;
+
+                if(left < this.keys.length && this.keys[left]! < this.keys[smallest]!) {
+                    smallest = left;
+                }
+                if(right < this.keys.length && this.keys[right]! < this.keys[smallest]!) {
+                    smallest = right;
+                }
+                if(smallest === i) {
+                    break;
+                }
+                this.swap(i, smallest);
+                i = smallest;
+            }
+        }
+        return top;
+    }
+
+    private swap(a: number, b: number): void {
+        const key = this.keys[a]!;
+        const tile = this.tiles[a]!;
+
+        this.keys[a] = this.keys[b]!;
+        this.tiles[a] = this.tiles[b]!;
+        this.keys[b] = key;
+        this.tiles[b] = tile;
+    }
 }
