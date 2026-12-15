@@ -5,20 +5,9 @@ import { GOALS } from '../server/src/achievements.ts';
 import { E, FIRST_RAT_ID, M, TILES, isAchievement, sleep, useServer } from './protocol-harness.js';
 
 describe('game server protocol', () => {
-    const { join, whereIs, walkTo, arrive, attack, die, seed, teleport, achievement } = useServer();
+    const { join, whereIs, walkTo, attack, die, seed, teleport, achievement, hit, kill } = useServer();
 
     const isAttackOn = (player) => (m) => Array.isArray(m) && m[0] === M.ATTACK && m[2] === player.id;
-
-    /** Hits a mob the player is next to until it dies. */
-    async function kill(player, mobId) {
-        for(let i = 0; i < 30; i += 1) {
-            player.send([M.HIT, mobId]);
-            if(await player.nextOfType(M.KILL, 650).then(() => true, () => false)) { // hits count 600 ms apart
-                return;
-            }
-        }
-        assert.fail('the mob should die within 30 hits');
-    }
 
     // These take hours of play: the characters come back one step from them.
     describe('achievements for what is done many times', () => {
@@ -32,7 +21,7 @@ describe('game server protocol', () => {
             player.send([M.ZONE]);
 
             await attack(player, FIRST_RAT_ID);
-            player.send([M.HIT, FIRST_RAT_ID]);
+            await hit(player, FIRST_RAT_ID);
             // A rat fights back.
             assert.ok(await achievement(player, Achievements.MEATSHIELD, 10000));
             assert.equal(player.messages.filter(isAchievement).length, 0, 'nothing for kills before the rat is dead');
@@ -77,7 +66,7 @@ describe('game server protocol', () => {
             await walkTo(player, TILES.hub, TILES.north);
             player.send([M.ZONE]);
             await attack(player, ratId);
-            player.send([M.HIT, ratId]);
+            await hit(player, ratId);
             await player.next(isAttackOn(player), 'the rat attacking the player');
         }
 

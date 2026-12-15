@@ -207,6 +207,35 @@ export function useServer() {
         return player.next((m) => isAchievement(m) && m[1] === id, `achievement ${id}`, timeout);
     }
 
+    /**
+     * Lands a hit on a mob the player went after. The server ignores a hit
+     * which comes before the player can be next to the mob, or less than
+     * 600 ms after the one before: the hit is sent again until one counts.
+     * Resolves with true when it killed the mob.
+     */
+    async function hit(player, mobId) {
+        const isDamage = (m) => Array.isArray(m) && m[0] === M.DAMAGE && m[1] === mobId;
+
+        for(let i = 0; i < 20; i += 1) {
+            player.send([M.HIT, mobId]);
+            if(await player.next(isDamage, 'the damage', 650).then(() => true, () => false)) {
+                return player.nextOfType(M.KILL, 200).then(() => true, () => false);
+            }
+        }
+        assert.fail(`a hit on ${mobId} should count within 20 tries`);
+    }
+
+    /** Hits a mob the player went after until it dies. */
+    async function kill(player, mobId) {
+        for(let i = 0; i < 30; i += 1) {
+            if(await hit(player, mobId)) {
+                return;
+            }
+            await sleep(450);
+        }
+        assert.fail(`${mobId} should die within 30 hits`);
+    }
+
     /** Resolves with true when no message of the type arrives in the given time. */
     function nothingOfType(client, type, timeout = 300) {
         return client.nextOfType(type, timeout).then(() => false, () => true);
@@ -222,6 +251,6 @@ export function useServer() {
             output: () => server.output()
         },
         connect, join, whereIs, walkTo, arrive, attack, die, nothingOfType,
-        seed, teleport, findItem, pickUp, achievement
+        seed, teleport, findItem, pickUp, achievement, hit, kill
     };
 }

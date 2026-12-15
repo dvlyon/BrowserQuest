@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { Achievements } from '../shared/src/achievements.ts';
-import { E, M, TILES, isAchievement, sleep, useServer } from './protocol-harness.js';
+import { E, M, TILES, isAchievement, useServer } from './protocol-harness.js';
 
 // The places which give an achievement are far from the village: these
 // characters come back at a checkpoint near them, in an armor which lets them
 // walk past what lives there.
 describe('game server protocol', () => {
-    const { join, whereIs, walkTo, arrive, attack, seed, teleport, achievement } = useServer();
+    const { join, whereIs, walkTo, arrive, attack, seed, teleport, achievement, kill } = useServer();
 
     /** Joins as a character which was last at a checkpoint. */
     function joinAt(checkpoint) {
@@ -104,14 +104,12 @@ describe('game server protocol', () => {
 
                 for(const ratId of rats) {
                     await attack(killer, ratId);
-                    killer.send([M.HIT, ratId]);
-                    await killer.nextOfType(M.KILL);
+                    await kill(killer, ratId);
 
-                    drop = await other.next(isDrop, 'something left by the rat', 300).catch(() => null);
+                    drop = await other.next(isDrop, 'something left by the rat', 1000).catch(() => null);
                     if(drop) {
                         break;
                     }
-                    await sleep(400); // the server ignores hits less than 600 ms apart
                 }
                 if(drop) {
                     break;
