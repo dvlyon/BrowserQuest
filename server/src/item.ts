@@ -13,6 +13,8 @@ export default class Item extends Entity {
     /** Static items are part of the map: they come back some time after being taken. */
     isStatic = false;
     isFromChest = false;
+    /** For an item a dying mob dropped: the ids of the players who fought that mob. */
+    fighters: number[] | null = null;
     private blinkTimeout: NodeJS.Timeout | null = null;
     private despawnTimeout: NodeJS.Timeout | null = null;
     private respawn_callback: (() => void) | null = null;

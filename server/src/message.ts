@@ -198,6 +198,18 @@ export class Kill implements Message {
     }
 }
 
+export class Achievement implements Message {
+    private readonly id: number;
+
+    constructor(id: number) {
+        this.id = id;
+    }
+
+    serialize(): Protocol.AchievementMessage {
+        return [M.ACHIEVEMENT, this.id];
+    }
+}
+
 export class List implements Message {
     private readonly ids: number[];
 

@@ -111,6 +111,7 @@ export default class World {
                         mob.clearTarget();
                         mob.forgetEveryone();
                         player.removeAttacker(mob);
+                        player.recordEscape();
                     } else {
                         this.moveMobNextTo(mob, target);
                     }
@@ -191,6 +192,17 @@ export default class World {
                 if(mob.noticesPlayerAt(position.x, position.y)) {
                     this.handleMobHate(mob.id, player.id, AGGRO_HATE);
                 }
+            }
+        }
+    }
+
+    /** Notes the places the players walk through, for the achievements about those. */
+    private handlePlayerPlaces(): void {
+        for(const id in this.players) {
+            const player = this.players[id]!;
+
+            if(player.hasEnteredGame && !player.isDead) {
+                player.checkPlaces();
             }
         }
     }
@@ -281,6 +293,7 @@ export default class World {
                 this.handleMobAggro();
             }
             this.handleMobAttacks();
+            this.handlePlayerPlaces();
             this.processGroups();
             this.processQueues();
 
@@ -572,7 +585,11 @@ export default class World {
             if(entity instanceof Mob) {
                 const item = this.getDroppedItem(entity);
 
+                if(item) {
+                    item.fighters = entity.hatelist.map((hated) => hated.id);
+                }
                 this.pushToPlayer(attacker, new Messages.Kill(entity));
+                attacker?.recordKill(entity.kind);
                 this.pushToAdjacentGroups(entity.group, entity.despawn()); // Despawn must be enqueued before the item drop
                 if(item) {
                     this.pushToAdjacentGroups(entity.group, entity.drop(item));

@@ -4,6 +4,9 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { StatementSync } from 'node:sqlite';
 import { Entities, isArmor, isWeapon } from '../../shared/src/gametypes.ts';
+import { isAchievement } from '../../shared/src/achievements.ts';
+import { GOALS, newProgress } from './achievements.ts';
+import type { Progress } from './achievements.ts';
 
 /** What the server keeps of a character between two visits. */
 export interface Character {
@@ -15,6 +18,8 @@ export interface Character {
     weapon: number;
     /** Id of the last checkpoint the character went through, where it comes back to. */
     checkpoint: number | null;
+    /** What it has done towards its achievements. */
+    progress: Progress;
 }
 
 /** Longest token a client may send. The server's own are 32 characters long. */
@@ -23,7 +28,7 @@ export const MAX_TOKEN_LENGTH = 64;
 /** Passed as the file path to keep the characters in memory only. */
 export const IN_MEMORY = ':memory:';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /**
  * Characters, kept in an SQLite file.
@@ -53,9 +58,11 @@ export default class CharacterStore {
         this.insertStatement = this.db.prepare(
             "INSERT INTO characters (token_hash, name, armor, weapon, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?)");
         this.findStatement = this.db.prepare(
-            "SELECT id, name, armor, weapon, checkpoint FROM characters WHERE token_hash = ?");
+            "SELECT id, name, armor, weapon, checkpoint, achievements, rat_kills, skeleton_kills, kills, damage_taken, revives"
+            + " FROM characters WHERE token_hash = ?");
         this.saveStatement = this.db.prepare(
-            "UPDATE characters SET name = ?, armor = ?, weapon = ?, checkpoint = ? WHERE id = ?");
+            "UPDATE characters SET name = ?, armor = ?, weapon = ?, checkpoint = ?, achievements = ?,"
+            + " rat_kills = ?, skeleton_kills = ?, kills = ?, damage_taken = ?, revives = ? WHERE id = ?");
         this.seenStatement = this.db.prepare("UPDATE characters SET seen_at = ? WHERE id = ?");
     }
 
@@ -83,6 +90,21 @@ export default class CharacterStore {
                 COMMIT;
             `);
         }
+        if(version < 2) {
+            // Achievements, which the client used to keep for itself: the ids a
+            // character has, as a JSON array, and what it has done towards the others.
+            this.db.exec(`
+                BEGIN;
+                ALTER TABLE characters ADD COLUMN achievements TEXT NOT NULL DEFAULT '[]';
+                ALTER TABLE characters ADD COLUMN rat_kills INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE characters ADD COLUMN skeleton_kills INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE characters ADD COLUMN kills INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE characters ADD COLUMN damage_taken INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE characters ADD COLUMN revives INTEGER NOT NULL DEFAULT 0;
+                PRAGMA user_version = 2;
+                COMMIT;
+            `);
+        }
     }
 
     private static hash(token: string): string {
@@ -97,7 +119,10 @@ export default class CharacterStore {
         const weapon = Entities.SWORD1;
         const { lastInsertRowid } = this.insertStatement.run(CharacterStore.hash(token), name, armor, weapon, now, now);
 
-        return { character: { id: Number(lastInsertRowid), name, armor, weapon, checkpoint: null }, token };
+        return {
+            character: { id: Number(lastInsertRowid), name, armor, weapon, checkpoint: null, progress: newProgress() },
+            token
+        };
     }
 
     /** The character this token gives access to, if there is one. */
@@ -123,12 +148,40 @@ export default class CharacterStore {
             // Kinds which are no longer an armor or a weapon fall back to the starting equipment.
             armor: isArmor(armor) ? armor : Entities.CLOTHARMOR,
             weapon: isWeapon(weapon) ? weapon : Entities.SWORD1,
-            checkpoint: row["checkpoint"] === null ? null : Number(row["checkpoint"])
+            checkpoint: row["checkpoint"] === null ? null : Number(row["checkpoint"]),
+            progress: {
+                unlocked: CharacterStore.parseAchievements(String(row["achievements"])),
+                ratKills: CharacterStore.count(row["rat_kills"], GOALS.ratKills),
+                skeletonKills: CharacterStore.count(row["skeleton_kills"], GOALS.skeletonKills),
+                kills: CharacterStore.count(row["kills"], GOALS.kills),
+                damageTaken: CharacterStore.count(row["damage_taken"], GOALS.damageTaken),
+                revives: CharacterStore.count(row["revives"], GOALS.revives)
+            }
         };
     }
 
+    /** The ids in a stored list which are still achievements, each once. */
+    private static parseAchievements(json: string): number[] {
+        let ids: unknown;
+
+        try {
+            ids = JSON.parse(json);
+        } catch {
+            return [];
+        }
+        return Array.isArray(ids) ? [...new Set(ids.filter(isAchievement))] : [];
+    }
+
+    private static count(value: unknown, goal: number): number {
+        return Math.max(0, Math.min(goal, Math.floor(Number(value)) || 0));
+    }
+
     save(character: Character): void {
-        this.saveStatement.run(character.name, character.armor, character.weapon, character.checkpoint, character.id);
+        const progress = character.progress;
+
+        this.saveStatement.run(character.name, character.armor, character.weapon, character.checkpoint,
+                               JSON.stringify(progress.unlocked), progress.ratKills, progress.skeletonKills,
+                               progress.kills, progress.damageTaken, progress.revives, character.id);
     }
 
     /**

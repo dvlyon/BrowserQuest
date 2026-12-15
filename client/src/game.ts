@@ -118,6 +118,8 @@ class Game {
     debugPathing = false;
 
     achievements!: Record<string, Achievement>;
+    /** Ids of the achievements the character has, as the server tells. */
+    unlockedAchievements = new Set<number>();
 
     gamestart_callback!: () => void;
     disconnect_callback?: (message: string) => void;
@@ -194,13 +196,15 @@ class Game {
     }
 
     initAchievements(): void {
-        this.achievements = createAchievements(this);
+        this.achievements = createAchievements();
 
         this.app.initAchievementList(this.achievements);
+    }
 
-        if(this.storage.hasAlreadyPlayed()) {
-            this.app.initUnlockedAchievements(this.storage.data.achievements.unlocked);
-        }
+    /** Shows the achievements the character already has, which the server lists when the game starts. */
+    setUnlockedAchievements(ids: number[]): void {
+        this.unlockedAchievements = new Set(ids);
+        this.app.initUnlockedAchievements([...this.unlockedAchievements]);
     }
 
     getAchievementById(id: EntityId): Achievement | null {
@@ -515,11 +519,7 @@ class Game {
                 this.destroyBubble(npc.id);
                 this.audioManager.playSound("npc-end");
             }
-            this.tryUnlockingAchievement("SMALL_TALK");
-            
-            if(npc.kind === Types.Entities.RICK) {
-                this.tryUnlockingAchievement("RICKROLLD");
-            }
+            this.client.sendTalk(npc);
         }
     }
 
@@ -884,7 +884,6 @@ class Game {
         this.client.enable();
         this.sendHello();
     
-        this.storage.incrementRevives();
         
         if(this.renderer.mobile || this.renderer.tablet) {
             this.renderer.clearScreen(this.renderer.context);
@@ -962,16 +961,15 @@ class Game {
         this.unlock_callback = callback;
     }
 
-    tryUnlockingAchievement(name: string): void {
-        let achievement = null;
-        if(name in this.achievements) {
-            achievement = this.achievements[name];
-        
-            if(achievement.isCompleted() && this.storage.unlockAchievement(achievement.id)) {
-                if(this.unlock_callback) {
-                    this.unlock_callback(achievement.id, achievement.name, achievement.desc);
-                    this.audioManager.playSound("achievement");
-                }
+    /** The server gave the character an achievement. */
+    unlockAchievement(id: number): void {
+        const achievement = this.getAchievementById(id);
+
+        if(achievement && !this.unlockedAchievements.has(id)) {
+            this.unlockedAchievements.add(id);
+            if(this.unlock_callback) {
+                this.unlock_callback(achievement.id, achievement.name, achievement.desc);
+                this.audioManager.playSound("achievement");
             }
         }
     }
@@ -1020,15 +1018,6 @@ class Game {
         }
     }
     
-    checkUndergroundAchievement(): void {
-        const music = this.audioManager.getSurroundingMusic(this.player);
-
-        if(music) {
-            if(music.name === 'cave') {
-                this.tryUnlockingAchievement("UNDERGROUND");
-            }
-        }
-    }
     
     checkOtherDirtyRects(r1: Rect, source: Entity | AnimatedTile | null, x: number, y: number): void {
         const r = this.renderer;

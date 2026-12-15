@@ -35,6 +35,8 @@ export type LootMessage = [type: M["LOOT"], itemId: number];
 export type TeleportRequest = [type: M["TELEPORT"], x: number, y: number];
 export type OpenMessage = [type: M["OPEN"], chestId: number];
 export type CheckMessage = [type: M["CHECK"], checkpointId: number];
+/** The player talked to a non-player character it stands next to. */
+export type TalkMessage = [type: M["TALK"], npcId: number];
 
 export type ClientMessage =
     | HelloMessage
@@ -48,17 +50,19 @@ export type ClientMessage =
     | LootMessage
     | TeleportRequest
     | OpenMessage
-    | CheckMessage;
+    | CheckMessage
+    | TalkMessage;
 
 // ======= Server to client ========
 
 /**
  * The character the player enters the game with. The token is the secret to
  * keep and send in later HELLO messages to play this character again; it is ""
- * when the one the client sent is still the right one.
+ * when the one the client sent is still the right one. The achievements are
+ * the ids of those the character already has.
  */
 export type WelcomeMessage = [type: M["WELCOME"], id: number, name: string, x: number, y: number, hitPoints: number,
-                              armor: number, weapon: number, token: string];
+                              armor: number, weapon: number, token: string, achievements: number[]];
 /**
  * State of an entity. What follows the position depends on the entity:
  * - mobs: orientation, then the target id when there is one;
@@ -89,6 +93,8 @@ export type ListMessage = [type: M["LIST"], ...ids: number[]];
 export type DestroyMessage = [type: M["DESTROY"], id: number];
 /** An item is about to disappear. */
 export type BlinkMessage = [type: M["BLINK"], itemId: number];
+/** The receiving player just got an achievement. */
+export type AchievementMessage = [type: M["ACHIEVEMENT"], id: number];
 
 export type ServerMessage =
     | WelcomeMessage
@@ -108,7 +114,8 @@ export type ServerMessage =
     | KillMessage
     | ListMessage
     | DestroyMessage
-    | BlinkMessage;
+    | BlinkMessage
+    | AchievementMessage;
 
 /** What the server puts in one frame. */
 export type ServerFrame = ServerMessage | ServerMessage[];

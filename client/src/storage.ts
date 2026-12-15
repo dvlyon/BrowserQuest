@@ -15,21 +15,10 @@ export interface StoredPlayer {
     token: string;
 }
 
-export interface StoredAchievements {
-    /** Ids of the unlocked achievements. */
-    unlocked: number[];
-    ratCount: number;
-    skeletonCount: number;
-    totalKills: number;
-    totalDmg: number;
-    totalRevives: number;
-}
-
 /** What is persisted in localStorage.data, as JSON. */
 export interface StorageData {
     hasAlreadyPlayed: boolean;
     player: StoredPlayer;
-    achievements: StoredAchievements;
 }
 
 const supportsLocalStorage = (function() {
@@ -69,22 +58,24 @@ class Storage {
             return null;
         }
 
-        const player = data?.player,
-            achievements = data?.achievements,
-            counters = ["ratCount", "skeletonCount", "totalKills", "totalDmg", "totalRevives"] as const;
+        const player = data?.player;
 
         if(data
         && typeof data.hasAlreadyPlayed === "boolean"
         && player
-        && [player.name, player.weapon, player.armor, player.image].every((value) => typeof value === "string")
-        && achievements
-        && Array.isArray(achievements.unlocked)
-        && counters.every((counter) => typeof achievements[counter] === "number")) {
-            // Data saved before the server kept the characters has no token.
-            if(typeof player.token !== "string") {
-                player.token = "";
-            }
-            return data as StorageData;
+        && [player.name, player.weapon, player.armor, player.image].every((value) => typeof value === "string")) {
+            // Only what is still kept here: achievements were, before the server
+            // kept them, and so was nothing of the token before it kept characters.
+            return {
+                hasAlreadyPlayed: data.hasAlreadyPlayed,
+                player: {
+                    name: player.name,
+                    weapon: player.weapon,
+                    armor: player.armor,
+                    image: player.image,
+                    token: typeof player.token === "string" ? player.token : ""
+                }
+            };
         }
         return null;
     }
@@ -98,14 +89,6 @@ class Storage {
                 armor: "",
                 image: "",
                 token: ""
-            },
-            achievements: {
-                unlocked: [],
-                ratCount: 0,
-                skeletonCount: 0,
-                totalKills: 0,
-                totalDmg: 0,
-                totalRevives: 0
             }
         };
     }
@@ -167,85 +150,6 @@ class Storage {
         this.setPlayerImage(img);
         this.setPlayerArmor(armor);
         this.setPlayerWeapon(weapon);
-    }
-
-    // Achievements
-
-    hasUnlockedAchievement(id: number): boolean {
-        return this.data.achievements.unlocked.includes(id);
-    }
-
-    unlockAchievement(id: number): boolean {
-        if(!this.hasUnlockedAchievement(id)) {
-            this.data.achievements.unlocked.push(id);
-            this.save();
-            return true;
-        }
-        return false;
-    }
-
-    getAchievementCount(): number {
-        return this.data.achievements.unlocked.length;
-    }
-
-    // Angry rats
-    getRatCount(): number {
-        return this.data.achievements.ratCount;
-    }
-
-    incrementRatCount(): void {
-        if(this.data.achievements.ratCount < 10) {
-            this.data.achievements.ratCount++;
-            this.save();
-        }
-    }
-    
-    // Skull Collector
-    getSkeletonCount(): number {
-        return this.data.achievements.skeletonCount;
-    }
-
-    incrementSkeletonCount(): void {
-        if(this.data.achievements.skeletonCount < 10) {
-            this.data.achievements.skeletonCount++;
-            this.save();
-        }
-    }
-
-    // Meatshield
-    getTotalDamageTaken(): number {
-        return this.data.achievements.totalDmg;
-    }
-
-    addDamage(damage: number): void {
-        if(this.data.achievements.totalDmg < 5000) {
-            this.data.achievements.totalDmg += damage;
-            this.save();
-        }
-    }
-    
-    // Hunter
-    getTotalKills(): number {
-        return this.data.achievements.totalKills;
-    }
-
-    incrementTotalKills(): void {
-        if(this.data.achievements.totalKills < 50) {
-            this.data.achievements.totalKills++;
-            this.save();
-        }
-    }
-
-    // Still Alive
-    getTotalRevives(): number {
-        return this.data.achievements.totalRevives;
-    }
-
-    incrementRevives(): void {
-        if(this.data.achievements.totalRevives < 5) {
-            this.data.achievements.totalRevives++;
-            this.save();
-        }
     }
 }
 

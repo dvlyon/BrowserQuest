@@ -303,7 +303,7 @@ class App {
 
         $notif.removeClass().addClass('active achievement' + id);
         $name.text(name);
-        if(this.game.storage.getAchievementCount() === 1) {
+        if(this.game.unlockedAchievements.size === 1) {
             this.blinkInterval = setInterval(function() {
                 $button.toggleClass('blink');
             }, 500);
@@ -375,6 +375,8 @@ class App {
     initUnlockedAchievements(ids: number[]): void {
         var self = this;
         
+        // The list may show those of the character played before this one.
+        $('#achievements li.unlocked').removeClass('unlocked');
         ids.forEach(function(id) {
             self.displayUnlockedAchievement(id);
         });

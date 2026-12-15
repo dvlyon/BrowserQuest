@@ -234,7 +234,7 @@ function main(config: Config): void {
         }, SHUTDOWN_TIMEOUT_MS).unref();
 
         void server.shutdown().then(() => {
-            // Characters are written as they change: nothing is left to save.
+            // Each player wrote down what was left to as its connection closed.
             characters.close();
             log.info("Server stopped.");
             process.exit(0);

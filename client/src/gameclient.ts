@@ -24,6 +24,7 @@ import type {
     ListMessage,
     DestroyMessage,
     BlinkMessage,
+    AchievementMessage,
     WhoMessage
 } from '../../shared/src/protocol.ts';
 import Player from './player.ts';
@@ -39,7 +40,8 @@ export type DispatchedCallback = (host: string, port: number) => void;
 export type ConnectedCallback = () => void;
 export type DisconnectedCallback = (message: string) => void;
 export type WelcomeCallback = (id: number, name: string, x: number, y: number, hp: number,
-                               armor: number, weapon: number, token: string) => void;
+                               armor: number, weapon: number, token: string, achievements: number[]) => void;
+export type AchievementCallback = (id: number) => void;
 /** orientation is undefined for npcs; targetId is only set for a mob or a player with a target. */
 export type SpawnCharacterCallback = (entity: Character, x: number, y: number, orientation: Orientation | undefined, targetId: number | undefined) => void;
 export type SpawnItemCallback = (item: Item, x: number, y: number) => void;
@@ -100,6 +102,7 @@ class GameClient {
     drop_callback?: DropItemCallback;
     dmg_callback?: PlayerDamageMobCallback;
     kill_callback?: PlayerKillMobCallback;
+    achievement_callback?: AchievementCallback;
     population_callback?: PopulationChangeCallback;
     list_callback?: EntityListCallback;
     destroy_callback?: EntityDestroyCallback;
@@ -131,6 +134,7 @@ class GameClient {
         this.handlers[Types.Messages.KILL] = this.receiveKill;
         this.handlers[Types.Messages.HP] = this.receiveHitPoints;
         this.handlers[Types.Messages.BLINK] = this.receiveBlink;
+        this.handlers[Types.Messages.ACHIEVEMENT] = this.receiveAchievement;
     
         this.enable();
     }
@@ -258,10 +262,11 @@ class GameClient {
             hp = data[5],
             armor = data[6],
             weapon = data[7],
-            token = data[8];
+            token = data[8],
+            achievements = data[9];
     
         if(this.welcome_callback) {
-            this.welcome_callback(id, name, x, y, hp, armor, weapon, token);
+            this.welcome_callback(id, name, x, y, hp, armor, weapon, token, achievements);
         }
     }
 
@@ -428,6 +433,10 @@ class GameClient {
         }
     }
 
+    receiveAchievement(data: AchievementMessage): void {
+        this.achievement_callback?.(data[1]);
+    }
+
     receiveKill(data: KillMessage): void {
         var mobKind = data[1];
     
@@ -478,6 +487,10 @@ class GameClient {
     
     onDisconnected(callback: DisconnectedCallback): void {
         this.disconnected_callback = callback;
+    }
+
+    onAchievement(callback: AchievementCallback): void {
+        this.achievement_callback = callback;
     }
 
     onWelcome(callback: WelcomeCallback): void {
@@ -616,6 +629,12 @@ class GameClient {
     sendOpen(chest: Entity): void {
         this.sendMessage([Types.Messages.OPEN,
                           chest.id as number]);
+    }
+
+    /** Tells the server that the player talked to a non-player character, which only happens here. */
+    sendTalk(npc: Entity): void {
+        this.sendMessage([Types.Messages.TALK,
+                          npc.id as number]);
     }
 
     sendCheck(id: number): void {
