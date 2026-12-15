@@ -131,6 +131,15 @@ class Storage {
         this.save();
     }
 
+    /**
+     * Takes over a character which was played in another browser: its token
+     * was typed here as a recovery code. Its picture comes the next time it is played.
+     */
+    adoptPlayer(name: string, token: string, armor: string, weapon: string): void {
+        this.data = { hasAlreadyPlayed: true, player: { name, weapon, armor, image: "", token } };
+        this.save();
+    }
+
     setPlayerImage(img: string): void {
         this.data.player.image = img;
         this.save();

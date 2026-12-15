@@ -127,8 +127,13 @@ export default class Player extends Character {
                 return;
             }
 
-            if(!this.hasEnteredGame && action !== M.HELLO) { // HELLO must be the first message
+            // HELLO must be the first message, unless the connection is only there to ask about a character.
+            if(!this.hasEnteredGame && action !== M.HELLO && action !== M.CHARACTER) {
                 this.connection.close("Invalid handshake message: "+message);
+                return;
+            }
+            if(this.hasEnteredGame && action === M.CHARACTER) {
+                this.connection.close("Cannot ask about a character once in the game: "+message);
                 return;
             }
             if(this.hasEnteredGame && !this.isDead && action === M.HELLO) { // HELLO can be sent only once
@@ -219,6 +224,15 @@ export default class Player extends Character {
                 this.hasEnteredGame = true;
                 this.isDead = false;
                 this.unlockCompletedCounts();
+                break;
+            }
+            case M.CHARACTER: {
+                // The token of a character is also its recovery code: a browser which
+                // was given one asks what it is the code of, before keeping it.
+                const stored = this.characters.find(message[1]);
+
+                this.send(stored ? [M.CHARACTER, stored.name, stored.armor, stored.weapon] : [M.CHARACTER]);
+                this.connection.close("Answered a question about a character");
                 break;
             }
             case M.WHO: {

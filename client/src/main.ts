@@ -89,6 +89,27 @@ var initApp = function() {
     	    app.animateParchment('confirmation', 'loadcharacter');
     	});
     	
+    	$('#show-code span').click(function() {
+    	    app.showRecovery('show');
+    	});
+
+    	$('#recover > span').click(function() {
+    	    app.showRecovery('enter');
+    	});
+
+    	$('#recovery-action span').click(function() {
+    	    app.submitRecovery();
+    	});
+
+    	$('#recovery form').on('submit', function() {
+    	    app.submitRecovery();
+    	    return false;
+    	});
+
+    	$('#recovery-back span').click(function() {
+    	    app.animateParchment('recovery', $('#recovery').hasClass('show') ? 'loadcharacter' : 'createcharacter');
+    	});
+
     	$('.ribbon').click(function() {
     	    app.toggleAbout();
     	});
@@ -141,13 +162,7 @@ var initApp = function() {
            return false;
         });
     
-        var data = app.storage.data;
-		if(data.hasAlreadyPlayed) {
-		    if(data.player.name && data.player.name !== "") {
-		            $('#playername').html(data.player.name);
-		        $('#playerimage').attr('src', data.player.image);
-		    }
-		}
+		app.showStoredPlayer();
 		
 		$('.play div').click(function(event) {
             var nameFromInput = $('#nameinput').val() as string,
@@ -361,7 +376,7 @@ var initGame = function() {
         	var key = e.which,
         	    $chat = $('#chatinput');
 
-            if($('#chatinput:focus').length == 0 && $('#nameinput:focus').length == 0) {
+            if($('#chatinput:focus').length == 0 && $('#nameinput:focus').length == 0 && $('#recoverycode:focus').length == 0) {
                 if(key === 13) { // Enter
                     if(game.ready) {
                         $chat.focus();

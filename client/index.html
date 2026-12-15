@@ -68,6 +68,9 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                              <div role="button" tabindex="0" aria-label="Play" aria-disabled="true"></div>
                              <img src="img/common/spinner.gif" alt="">
                          </div>
+                         <div id="recover">
+                            <span role="button" tabindex="0"><span>or</span> use a recovery code</span>
+                         </div>
                          <div class="ribbon" role="button" tabindex="0" aria-label="What is BrowserQuest?">
                             <div class="top"></div>
                             <div class="bottom"></div>
@@ -92,6 +95,27 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                          </div>
                          <div id="create-new">
                             <span role="button" tabindex="0"><span>or</span> create a new character</span>
+                         </div>
+                         <div id="show-code">
+                            <span role="button" tabindex="0">play it in another browser</span>
+                         </div>
+                    </article>
+                    <article id="recovery">
+          	           <h1>
+          	               <span class="left-ornament"></span>
+          	               <span id="recovery-title"></span>
+          	               <span class="right-ornament"></span>
+                         </h1>
+                         <p id="recovery-text"></p>
+                         <form action="none" method="get" accept-charset="utf-8">
+                             <input type="text" id="recoverycode" name="recovery-code" aria-label="Recovery code" maxlength="80" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+                         </form>
+                         <p id="recovery-message" role="status"></p>
+                         <div id="recovery-action">
+                            <span role="button" tabindex="0"></span>
+                         </div>
+                         <div id="recovery-back">
+                            <span role="button" tabindex="0">back</span>
                          </div>
                     </article>
                     <article id="confirmation">
