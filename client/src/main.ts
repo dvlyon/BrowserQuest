@@ -5,6 +5,7 @@ import Detect from './detect.ts';
 import { TRANSITIONEND } from './util.ts';
 import App from './app.ts';
 import * as A11y from './a11y.ts';
+import Keyboard from './keyboard.ts';
 import type Game from './game.ts';
 import type Character from './character.ts';
 
@@ -367,25 +368,17 @@ var initGame = function() {
                         return false;
                     }
                 }
-                if(key === 32) { // Space
-                    // game.togglePathingGrid();
-                    return false;
-                }
-                if(key === 70) { // F
-                    // game.toggleDebugInfo();
-                    return false;
-                }
                 if(key === 27) { // ESC
                     app.hideWindows();
+                    if(game.started) {
+                        // Out of the bar and back to the world, where the keys walk and fight.
+                        document.getElementById('foreground')!.focus();
+                    }
                     if(game.player) {
                         Object.values(game.player.attackers).forEach(function(attacker: Character) {
                             attacker.stop();
                         });
                     }
-                    return false;
-                }
-                if(key === 65) { // a
-                    // game.player.hit();
                     return false;
                 }
             } else {
@@ -396,6 +389,8 @@ var initGame = function() {
             }
         });
         
+        new Keyboard(game).listen();
+
         if(game.renderer.tablet) {
             $('body').addClass('tablet');
         }
