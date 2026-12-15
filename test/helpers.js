@@ -10,15 +10,38 @@ export const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 
 const DEFAULT_TIMEOUT = 5000;
 
-export function getFreePort() {
-    return new Promise((resolve, reject) => {
+/**
+ * Each test file runs in its own process, at the same time as the others, and
+ * a port is only taken once the server which was given it has started. So the
+ * processes must not be given the same ports: asking the system for a free one
+ * can hand the same port to two of them, and a test then talks to the server
+ * of another. Each process has a hundred ports of its own instead, below the
+ * range the system gives out by itself.
+ */
+const PORTS_PER_PROCESS = 100;
+const firstPort = 10000 + (process.pid % 200) * PORTS_PER_PROCESS;
+let portsGiven = 0;
+
+function isFree(port) {
+    return new Promise((resolve) => {
         const probe = net.createServer();
-        probe.once('error', reject);
-        probe.listen(0, '127.0.0.1', () => {
-            const { port } = probe.address();
-            probe.close(() => resolve(port));
-        });
+        probe.once('error', () => resolve(false));
+        // As the server listens: on every address.
+        probe.listen(port, () => probe.close(() => resolve(true)));
     });
+}
+
+export async function getFreePort() {
+    for(let tries = 0; tries < PORTS_PER_PROCESS; tries += 1) {
+        const port = firstPort + portsGiven % PORTS_PER_PROCESS;
+
+        portsGiven += 1;
+        // Something else on the machine can have it, or a server which is still stopping.
+        if(await isFree(port)) {
+            return port;
+        }
+    }
+    throw new Error(`No free port from ${firstPort} to ${firstPort + PORTS_PER_PROCESS - 1}`);
 }
 
 /**
