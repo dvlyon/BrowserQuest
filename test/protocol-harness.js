@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before } from 'node:test';
 import Types from '../shared/src/gametypes.ts';
+import CharacterStore from '../server/src/characters.ts';
 import { Client, eventually, startServer } from './helpers.js';
 
 export const M = Types.Messages;
@@ -31,6 +32,7 @@ export const TILES = {
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const isType = (type) => (m) => Array.isArray(m) && m[0] === type;
+export const isAchievement = (m) => Array.isArray(m) && m[0] === M.ACHIEVEMENT;
 
 // Goblins stand south-west of the village, and go after whoever comes close.
 export const WAY_TO_GOBLINS = [TILES.farSouth, [14, 250], [15, 264]];
@@ -144,6 +146,67 @@ export function useServer() {
         return health;
     }
 
+    /**
+     * Writes in the server's file a character which has played before, and
+     * returns its token: one with good equipment, which was last at a
+     * checkpoint far from the village, or which is one step from an
+     * achievement which takes hours to get.
+     */
+    function seed({ checkpoint = null, armor = E.CLOTHARMOR, weapon = E.SWORD1, progress = {} } = {}) {
+        const store = new CharacterStore(server.config.database_filepath);
+
+        try {
+            const { character, token } = store.create('veteran');
+
+            Object.assign(character, { checkpoint, armor, weapon });
+            Object.assign(character.progress, progress);
+            store.save(character);
+            return token;
+        } finally {
+            store.close();
+        }
+    }
+
+    /** Goes through the door the player walked to, to the tile it leads to. */
+    async function teleport(player, [x, y]) {
+        await arrive(player);
+        await eventually(async () => {
+            player.send([M.TELEPORT, x, y]);
+            const position = await whereIs(player, player.id);
+            return position.x === x && position.y === y;
+        }, `the player to be let through the door to (${x}, ${y})`, 5000);
+        player.position = [x, y];
+        player.arrivalTime = Date.now();
+    }
+
+    /** Finds the id of the item or chest of a kind lying on a tile, which the player must be close to. */
+    async function findItem(player, kind, [x, y]) {
+        const isIt = (m) => Array.isArray(m) && m[0] === M.SPAWN && m[2] === kind && m[3] === x && m[4] === y;
+
+        player.discard(isIt);
+        player.send([M.ZONE]);
+        // Item ids are '9' + a counter.
+        for(let from = 0; from < 600; from += 200) {
+            player.send([M.WHO, ...Array.from({ length: 200 }, (_, n) => Number('9' + (from + n)))]);
+        }
+        return (await player.next(isIt, `spawn of the item at (${x}, ${y})`))[1];
+    }
+
+    /** Steps from a tile next to an item onto it, as the client does, and takes it. */
+    async function pickUp(player, itemId, [x, y]) {
+        await arrive(player);
+        player.send([M.LOOTMOVE, x, y, itemId]);
+        player.arrivalTime = Date.now() + (Math.abs(x - player.position[0]) + Math.abs(y - player.position[1]) + 1) * 120;
+        player.position = [x, y];
+        await arrive(player);
+        player.send([M.LOOT, itemId]);
+    }
+
+    /** Waits for the server to give an achievement to the player. */
+    function achievement(player, id, timeout) {
+        return player.next((m) => isAchievement(m) && m[1] === id, `achievement ${id}`, timeout);
+    }
+
     /** Resolves with true when no message of the type arrives in the given time. */
     function nothingOfType(client, type, timeout = 300) {
         return client.nextOfType(type, timeout).then(() => false, () => true);
@@ -158,6 +221,7 @@ export function useServer() {
             status: () => server.status(),
             output: () => server.output()
         },
-        connect, join, whereIs, walkTo, arrive, attack, die, nothingOfType
+        connect, join, whereIs, walkTo, arrive, attack, die, nothingOfType,
+        seed, teleport, findItem, pickUp, achievement
     };
 }

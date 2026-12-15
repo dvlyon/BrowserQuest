@@ -1,23 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { Achievements } from '../shared/src/achievements.ts';
-import { E, M, TILES, sleep, useServer } from './protocol-harness.js';
+import { E, M, TILES, isAchievement, sleep, useServer } from './protocol-harness.js';
 
 describe('game server protocol', () => {
-    const { join, whereIs, walkTo, arrive } = useServer();
+    const { join, whereIs, walkTo, arrive, findItem } = useServer();
 
     describe('achievements', () => {
-        const isAchievement = (m) => Array.isArray(m) && m[0] === M.ACHIEVEMENT;
-
-        /** Finds the id of the item of a kind lying on a tile, which the player must be close to. */
-        async function findItem(player, kind, [x, y]) {
-            player.send([M.ZONE]);
-            // Item ids are '9' + a counter.
-            player.send([M.WHO, ...Array.from({ length: 400 }, (_, n) => Number('9' + n))]);
-            return (await player.next((m) => Array.isArray(m) && m[0] === M.SPAWN && m[2] === kind
-                                             && m[3] === x && m[4] === y, 'spawn of the item'))[1];
-        }
-
         test('a new character has none', async () => {
             const player = await join();
 
