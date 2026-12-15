@@ -445,6 +445,8 @@ export default class Player extends Character {
         }
 
         if(this.hitPoints <= 0) {
+            // The tiles it got to before dying count: the world no longer looks once it is dead.
+            this.checkPlaces();
             this.isDead = true;
             this.stopFirepotion();
         }
