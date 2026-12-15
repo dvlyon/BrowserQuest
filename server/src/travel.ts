@@ -24,45 +24,52 @@ const MIN_ARRIVAL_RATIO = 0.5;
 
 /**
  * What the server knows about a player's walk. The client only says where it
- * is going, at the start of each walk; where the player is in between is
- * estimated here from the time elapsed.
+ * is going, at the start of each walk; the server finds the shortest way
+ * there around obstacles, and takes the player to be walking it.
  *
- * The estimate walks in a straight line and knows nothing of obstacles, so it
- * bounds how fast a player covers ground without proving that a path exists.
+ * The client can take another way: it also walks around the characters in its
+ * path, which the server does not. That way is never shorter, so the estimate
+ * bounds how fast a player covers ground, and proves that a way exists.
  */
 export default class Travel {
-    private from: Position = { x: 0, y: 0 };
-    private to: Position = { x: 0, y: 0 };
+    /** The tiles of the walk, from the one it started on to the one it ends on. */
+    private path: Position[] = [{ x: 0, y: 0 }];
     private startedAt = 0;
-    /** Time the whole walk takes, in ms. */
-    private duration = 0;
+    // The box around the tiles of the walk.
+    private left = 0;
+    private right = 0;
+    private top = 0;
+    private bottom = 0;
 
     /** Places the player on a tile without walking there: spawning, going through a door. */
     reset(x: number, y: number): void {
-        this.from = { x, y };
-        this.to = { x, y };
-        this.startedAt = 0;
-        this.duration = 0;
+        this.start([{ x, y }], 0);
     }
 
-    /** Starts a walk to (x, y) from wherever the player is estimated to be. */
-    start(x: number, y: number, now: number): void {
-        this.from = this.estimate(now);
-        this.to = { x, y };
+    /** Starts a walk along the given tiles, the first of which is where the player is estimated to be. */
+    start(path: Position[], now: number): void {
+        this.path = path;
         this.startedAt = now;
-        this.duration = steps(this.from, this.to) * STEP_MS;
+        this.left = Math.min(...path.map((tile) => tile.x));
+        this.right = Math.max(...path.map((tile) => tile.x));
+        this.top = Math.min(...path.map((tile) => tile.y));
+        this.bottom = Math.max(...path.map((tile) => tile.y));
     }
 
-    /** Where the player is estimated to be, which can be between two tiles. */
-    estimate(now: number): Position {
-        const progress = this.duration === 0 ? 1 : Math.min(1, (now - this.startedAt) / this.duration);
+    /** Time the whole walk takes, in ms. */
+    private get duration(): number {
+        return (this.path.length - 1) * STEP_MS;
+    }
 
-        // Not rounded to a tile: a walk starting from a rounded position would
-        // get up to half a tile for free, which adds up over a chain of short walks.
-        return {
-            x: this.from.x + (this.to.x - this.from.x) * progress,
-            y: this.from.y + (this.to.y - this.from.y) * progress
-        };
+    /**
+     * The tile the player is estimated to be on: the last one it had the time
+     * to reach. A step under way does not count, or a chain of short walks
+     * would get part of a tile for free each time.
+     */
+    estimate(now: number): Position {
+        const walked = Math.floor((now - this.startedAt) / STEP_MS);
+
+        return this.path[Math.max(0, Math.min(this.path.length - 1, walked))]!;
     }
 
     /** Whether the player can be at the end of its walk by now. */
@@ -81,20 +88,11 @@ export default class Travel {
 
     /**
      * Whether the current walk, or the tile the player stands on, comes within
-     * `margin` tiles of a rectangle. The walk is taken as the box around its two
-     * ends: the real path is not known, only that it stays close to that box.
+     * `margin` tiles of a rectangle. The walk is taken as the box around its
+     * tiles: the client can have taken another way, which stays close to that box.
      */
     passesNear(x: number, y: number, width: number, height: number, margin: number): boolean {
-        const left = Math.min(this.from.x, this.to.x) - margin;
-        const right = Math.max(this.from.x, this.to.x) + margin;
-        const top = Math.min(this.from.y, this.to.y) - margin;
-        const bottom = Math.max(this.from.y, this.to.y) + margin;
-
-        return x <= right && x + width - 1 >= left && y <= bottom && y + height - 1 >= top;
+        return x <= this.right + margin && x + width - 1 >= this.left - margin
+            && y <= this.bottom + margin && y + height - 1 >= this.top - margin;
     }
-}
-
-/** Number of steps between two tiles: characters do not walk diagonally. */
-function steps(a: Position, b: Position): number {
-    return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }

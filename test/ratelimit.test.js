@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { TokenBucket, WindowLimiter } from '../server/src/ratelimit.ts';
+import { Budget, TokenBucket, WindowLimiter } from '../server/src/ratelimit.ts';
 
 describe('token bucket', () => {
     test('allows a burst up to its capacity, then the steady rate', () => {
@@ -46,5 +46,31 @@ describe('window limiter', () => {
         }
         limiter.take('late', 5000);
         assert.equal(limiter.windows.size, 1);
+    });
+});
+
+describe('budget', () => {
+    test('starts full, and what is spent is no longer available', () => {
+        const budget = new Budget(1000, 100, 0);
+
+        assert.equal(budget.available(0), 1000);
+        budget.spend(400);
+        assert.equal(budget.available(0), 600);
+    });
+
+    test('comes back with time, up to what it started with', () => {
+        const budget = new Budget(1000, 100, 0);
+
+        budget.spend(1000);
+        assert.equal(budget.available(0), 0);
+        assert.equal(budget.available(2500), 250);
+        assert.equal(budget.available(60000), 1000);
+    });
+
+    test('cannot be overspent into debt', () => {
+        const budget = new Budget(1000, 100, 0);
+
+        budget.spend(5000);
+        assert.equal(budget.available(1000), 100);
     });
 });

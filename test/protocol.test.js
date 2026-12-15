@@ -24,7 +24,8 @@ const TILES = {
     farSouth: [14, 235],   // group 0-19, out of the surroundings of group 1-17
     sword: [34, 210],      // group 1-17, a sword lies here
     door: [51, 205],       // group 1-17, a door to the tile below
-    indoors: [154, 143]    // where that door leads
+    indoors: [154, 143],   // where that door leads
+    walledOff: [5, 210]    // group 0-17, on the same screen as `west` and behind a wall with no way in
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -542,6 +543,18 @@ describe('game server protocol', () => {
             await walkTo(player, TILES.southEast);
             position = await whereIs(player, player.id);
             assert.deepEqual([position.x, position.y], TILES.southEast);
+        });
+
+        test('MOVE to a tile which no walk leads to', async () => {
+            const player = await join();
+
+            await walkTo(player, TILES.hub, TILES.west);
+            await arrive(player);
+            // Ten tiles to the left, in sight, and a tile one can stand on.
+            player.send([M.MOVE, ...TILES.walledOff]);
+
+            const position = await whereIs(player, player.id);
+            assert.deepEqual([position.x, position.y], TILES.west);
         });
 
         test('covering ground faster than walking with quick one-tile moves', async () => {

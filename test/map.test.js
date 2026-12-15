@@ -73,4 +73,67 @@ describe('server map', () => {
             assert.equal(map.findRouteNextTo(hub, 58, 207, 56), undefined);
         });
     });
+
+    describe('walk from a tile to another', () => {
+        const hub = { x: 41, y: 222 };
+        // Behind a wall as seen from the hub: 32 tiles away, 58 steps around the wall.
+        const behindWall = { x: 59, y: 208 };
+        const steps = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+
+        before(() => map.generateCollisionGrid());
+
+        test('goes straight across open ground', () => {
+            const { path } = map.findPath(hub, { x: 41, y: 209 }, 1000);
+
+            assert.equal(path.length - 1, 13);
+            assert.deepEqual(path[0], hub);
+            assert.deepEqual(path.at(-1), { x: 41, y: 209 });
+        });
+
+        test('goes around obstacles, one walkable tile at a time', () => {
+            const { path } = map.findPath(hub, behindWall, 5000);
+
+            assert.equal(path.length - 1, 58);
+            assert.ok(path.length - 1 > steps(hub, behindWall));
+            path.forEach((tile, i) => {
+                assert.ok(map.isWalkable(tile.x, tile.y), `(${tile.x}, ${tile.y}) cannot be walked on`);
+                if(i > 0) {
+                    assert.equal(steps(tile, path[i - 1]), 1, `step ${i} is not to a tile beside the last one`);
+                }
+            });
+        });
+
+        test('is the shortest there is', () => {
+            // findRouteNextTo looks in every direction, one step further at a time.
+            const route = map.findRouteNextTo(hub, 58, 207, 150);
+
+            assert.equal(map.findPath(hub, route, 5000).path.length - 1, route.steps);
+        });
+
+        test('stays on the tile when it is already there', () => {
+            assert.deepEqual(map.findPath(hub, hub, 1000).path, [hub]);
+        });
+
+        test('finds none between two parts of the map cut off from each other, at no cost', () => {
+            // Inside a house, which only a door leads to; then a walled garden.
+            assert.deepEqual(map.findPath(hub, { x: 154, y: 143 }, 100000), { path: undefined, visited: 0 });
+            assert.deepEqual(map.findPath({ x: 15, y: 210 }, { x: 5, y: 210 }, 100000), { path: undefined, visited: 0 });
+            assert.equal(map.areConnected({ x: 15, y: 210 }, { x: 5, y: 210 }), false);
+        });
+
+        test('finds none to or from a tile which cannot be walked on', () => {
+            assert.equal(map.isWalkable(57, 208), false);
+            assert.equal(map.findPath(hub, { x: 57, y: 208 }, 100000).path, undefined);
+            assert.equal(map.findPath({ x: 57, y: 208 }, hub, 100000).path, undefined);
+            assert.equal(map.findPath(hub, { x: -3, y: 222 }, 100000).path, undefined);
+        });
+
+        test('gives up after looking at as many tiles as allowed, and says how many', () => {
+            const whole = map.findPath(hub, behindWall, 100000);
+
+            assert.ok(whole.visited > 100);
+            assert.deepEqual(map.findPath(hub, behindWall, 100), { path: undefined, visited: 100 });
+            assert.deepEqual(map.findPath(hub, behindWall, 0), { path: undefined, visited: 0 });
+        });
+    });
 });
