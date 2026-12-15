@@ -338,7 +338,6 @@ var initGame = function() {
                     }
                     $chat.val('');
                     app.hideChat();
-                    $('#foreground').focus();
                     return false;
                 } else {
                     app.hideChat();

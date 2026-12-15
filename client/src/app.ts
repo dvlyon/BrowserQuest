@@ -223,9 +223,15 @@ class App {
 
     hideChat(): void {
         if(this.game.started) {
+            var wasTyping = document.activeElement === document.getElementById('chatinput');
+
             $('#chatbox').removeClass('active');
             $('#chatinput').blur();
             $('#chatbutton').removeClass('active');
+            if(wasTyping) {
+                // Out of the chat and back to the world, where the keys walk and fight.
+                $('#foreground').focus();
+            }
         }
     }
 

@@ -36,12 +36,76 @@ function isFadedOut(element: Element): boolean {
     return Number(last ? last.opacity : style.opacity) === 0;
 }
 
+/** The controls pressed last, the latest first: where the focus goes back to when what they opened closes. */
+let pressed: HTMLElement[] = [];
+const PRESSED_KEPT = 6;
+
+/** What gets the focus on a screen of the start page, by order of preference: never the button which deletes. */
+const FIRST_FOCUS = ['input:not([readonly])', '#cancel [role=button]', '.play [role=button]', '[role=button]'];
+
+function canTakeFocus(element: HTMLElement): boolean {
+    return element.isConnected && !element.closest('[inert]') && element.getClientRects().length > 0
+        && getComputedStyle(element).visibility !== 'hidden';
+}
+
+/** Panels which open over what is there, and close to leave it as it was. */
+const POPUPS = '#about, #credits, #instructions, #achievements, #population';
+
+/** The element which had the focus when it could no longer be seen, while nothing can take it yet. */
+let orphan: HTMLElement | null = null;
+
+/**
+ * Where the focus goes when the element which had it can no longer be seen,
+ * or null when it is too early to tell. Left alone, the browser drops it on
+ * the page itself, and the next Tab starts again from the top.
+ */
+function focusAfter(lost: HTMLElement): HTMLElement | null {
+    const world = document.getElementById('foreground');
+    const canPlay = world !== null && canTakeFocus(world);
+    // The screen of the start page which is shown: none while one is replacing another.
+    const screen = [...document.querySelectorAll<HTMLElement>('#parchment article')].find((article) => !article.inert);
+    const wasPressed = (within?: HTMLElement): HTMLElement | undefined => pressed.find((element) =>
+        element !== lost && canTakeFocus(element) && (!within || within.contains(element)));
+
+    if(lost.closest('#parchment') && !screen && !canPlay) {
+        return null;
+    }
+
+    if(lost.closest(POPUPS)) {
+        // Back to what opened the panel which closed.
+        const opener = wasPressed();
+
+        if(opener) {
+            return opener;
+        }
+    } else if(screen) {
+        // One screen replaced another: to what led away from it, when coming back to it...
+        const known = wasPressed(screen);
+
+        if(known) {
+            return known;
+        }
+        // ...and to where it starts, when new to it.
+        for(const selector of FIRST_FOCUS) {
+            const first = [...screen.querySelectorAll<HTMLElement>(selector)].find(canTakeFocus);
+
+            if(first) {
+                return first;
+            }
+        }
+    }
+    return canPlay ? world : null;
+}
+
 /**
  * Brings what assistive technology is told in line with what the page shows.
  * A panel which cannot be seen is made inert: out of the tab order, and not
- * read out.
+ * read out. The focus does not stay behind in it.
  */
 export function update(): void {
+    // Read before anything is made inert: the browser takes the focus away from what is.
+    const focused = document.activeElement;
+
     for(const element of document.querySelectorAll<HTMLElement>(FADED)) {
         element.inert = isFadedOut(element);
     }
@@ -51,6 +115,21 @@ export function update(): void {
 
     if(chatbox) {
         chatbox.inert = !chatbox.classList.contains('active');
+    }
+
+    if(focused instanceof HTMLElement && focused !== document.body && focused.closest('[inert]')) {
+        orphan = focused;
+    } else if(focused !== document.body) {
+        // The focus is somewhere it can be: nothing is owed.
+        orphan = null;
+    }
+    if(orphan) {
+        const next = focusAfter(orphan);
+
+        if(next) {
+            orphan = null;
+            next.focus();
+        }
     }
 
     for(const button of document.querySelectorAll(TOGGLES)) {
@@ -90,6 +169,22 @@ export function init(): void {
             // Enter follows a link: this is not for the game.
             event.stopPropagation();
         }
+    }, true);
+
+    // Pressed with the keyboard or the mouse, a control ends up clicked.
+    document.addEventListener('click', (event) => {
+        const control = event.target instanceof Element
+            ? event.target.closest<HTMLElement>('[role=button], a[href], input, button')
+            : null;
+
+        if(control) {
+            pressed = [control, ...pressed.filter((element) => element !== control)].slice(0, PRESSED_KEPT);
+        }
+    }, true);
+
+    // A press somewhere else says where the player wants to be: the focus is no longer owed.
+    document.addEventListener('pointerdown', () => {
+        orphan = null;
     }, true);
 
     // The panels are shown and hidden by classes, in many places: watching the
