@@ -62,7 +62,7 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
     });
 
     game.client.onWelcome((id: number, name: string, x: number, y: number, hp: number,
-                          armor: number, weapon: number, token: string) => {
+                          armor: number, weapon: number, token: string, achievements: number[]) => {
         log.info("Received player ID from server : "+ id);
         game.player!.id = id;
         game.playerId = id;
@@ -85,9 +85,7 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
         game.addEntity(game.player!);
         game.player!.dirtyRect = game.renderer.getEntityBoundingRect(game.player!);
 
-        setTimeout(() => {
-            game.tryUnlockingAchievement("STILL_ALIVE");
-        }, 1500);
+        game.setUnlockedAchievements(achievements);
     
         if(!game.storage.hasAlreadyPlayed()) {
             game.storage.initPlayer(game.player!.name);
@@ -315,9 +313,6 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
                 entity = game.getEntityById(id) as Character | undefined;
         
                 if(entity) {
-                    if(game.player!.isAttackedBy(entity)) {
-                        game.tryUnlockingAchievement("COWARD");
-                    }
                     entity.disengage();
                     entity.idle();
                     game.makeCharacterGoTo(entity, x, y);
@@ -401,23 +396,10 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
                     game.showNotification("You killed a " + mobName);
                 }
             }
-            
-            game.storage.incrementTotalKills();
-            game.tryUnlockingAchievement("HUNTER");
-
-            if(kind === Types.Entities.RAT) {
-                game.storage.incrementRatCount();
-                game.tryUnlockingAchievement("ANGRY_RATS");
-            }
-            
-            if(kind === Types.Entities.SKELETON || kind === Types.Entities.SKELETON2) {
-                game.storage.incrementSkeletonCount();
-                game.tryUnlockingAchievement("SKULL_COLLECTOR");
-            }
-
-            if(kind === Types.Entities.BOSS) {
-                game.tryUnlockingAchievement("HERO");
-            }
+        });
+    
+        game.client.onAchievement((id: number) => {
+            game.unlockAchievement(id);
         });
     
         game.client.onPlayerChangeHealth((points: number, isRegen: boolean) => {
@@ -437,8 +419,6 @@ export function registerServerEvents(game: Game, started_callback: () => void): 
                     player.hurt();
                     game.infoManager.addDamageInfo(diff, player.x, player.y - 15, "received");
                     game.audioManager.playSound("hurt");
-                    game.storage.addDamage(-diff);
-                    game.tryUnlockingAchievement("MEATSHIELD");
                     if(game.playerhurt_callback) {
                         game.playerhurt_callback();
                     }

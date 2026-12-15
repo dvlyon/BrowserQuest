@@ -1,6 +1,10 @@
 import Character from "./character.ts";
 import Chest from "./chest.ts";
+import Item from "./item.ts";
 import Mob from "./mob.ts";
+import Npc from "./npc.ts";
+import { achievementsForTile, completedCounts, countKill, GOALS, isInCave } from "./achievements.ts";
+import { Achievements } from "../../shared/src/achievements.ts";
 import * as Messages from "./message.ts";
 import * as Formulas from "./formulas.ts";
 import * as Properties from "./properties.ts";
@@ -45,6 +49,8 @@ const HIT_RANGE = 3;
 const LOOT_RANGE = 1;
 /** How far a chest can be from the player opening it: the player stands next to it. */
 const OPEN_RANGE = 2;
+/** How far a non-player character can be from the player talking to it: the player stands next to it. */
+const TALK_RANGE = 2;
 /**
  * How far a checkpoint can be from the walk of the player reporting it, in
  * tiles. The player walks through it; the margin is for the detours of its
@@ -72,6 +78,8 @@ export default class Player extends Character {
     /** Whether the same character started playing on another connection, which now owns it. */
     private isReplaced = false;
     private readonly endSession = (): void => {
+        // What it did since it was last written down is for the connection which takes over.
+        this.save();
         this.isReplaced = true;
         this.connection.close("Character " + this.name + " is now played on another connection");
     };
@@ -135,6 +143,8 @@ export default class Player extends Character {
         this.connection.onClose(() => {
             this.stopFirepotion();
             clearTimeout(this.disconnectTimeout);
+            // The counts towards achievements are only written down now and then.
+            this.save();
             if(this.stored) {
                 this.characters.endSession(this.stored.id, this.endSession);
             }
@@ -178,8 +188,10 @@ export default class Player extends Character {
                         ({ character: stored, token: newToken } = this.characters.create(
                             (name === "") ? "lorem ipsum" : name.substring(0, 15)));
                     }
-                    this.stored = stored;
                     this.characters.startSession(stored.id, this.endSession);
+                    // A connection which was playing the character wrote down its progress as it was ended.
+                    stored = (newToken === "" ? this.characters.find(token) : undefined) ?? stored;
+                    this.stored = stored;
 
                     this.name = stored.name;
                     this.equipArmor(stored.armor);
@@ -187,6 +199,10 @@ export default class Player extends Character {
                     this.lastCheckpoint = (stored.checkpoint === null)
                         ? null
                         : this.server.map.getCheckpoint(stored.checkpoint) ?? null;
+                } else {
+                    const progress = this.stored.progress;
+
+                    progress.revives = Math.min(GOALS.revives, progress.revives + 1);
                 }
 
                 this.kind = Entities.WARRIOR;
@@ -199,9 +215,10 @@ export default class Player extends Character {
                 this.server.handlePlayerEnter(this);
 
                 this.send([M.WELCOME, this.id, this.name, this.x, this.y, this.hitPoints,
-                           this.armor, this.weapon, newToken]);
+                           this.armor, this.weapon, newToken, [...this.stored.progress.unlocked]]);
                 this.hasEnteredGame = true;
                 this.isDead = false;
+                this.unlockCompletedCounts();
                 break;
             }
             case M.WHO: {
@@ -303,6 +320,14 @@ export default class Player extends Character {
                 const door = this.server.map.getDoor(this.x, this.y);
 
                 if(door && door.tx === x && door.ty === y && this.server.isValidPosition(x, y) && this.travel.hasArrived(performance.now())) {
+                    this.checkPlaces();
+                    // Mobs do not follow through a door.
+                    if(Object.keys(this.attackers).length > 0) {
+                        this.unlock(Achievements.COWARD);
+                    }
+                    if(isInCave(x, y)) {
+                        this.unlock(Achievements.UNDERGROUND);
+                    }
                     this.setPosition(x, y);
                     this.travel.reset(x, y);
                     this.clearTarget();
@@ -319,6 +344,18 @@ export default class Player extends Character {
 
                 if(chest instanceof Chest && this.hasWalkedWithin(OPEN_RANGE, chest)) {
                     this.server.handleOpenedChest(chest);
+                }
+                break;
+            }
+            case M.TALK: {
+                const npc = this.server.getEntityById(message[1]);
+
+                // Talking happens on the client: the server only hears that it did.
+                if(npc instanceof Npc && this.hasWalkedWithin(TALK_RANGE, npc)) {
+                    this.unlock(Achievements.SMALL_TALK);
+                    if(npc.kind === Entities.RICK) {
+                        this.unlock(Achievements.RICKROLLD);
+                    }
                 }
                 break;
             }
@@ -356,6 +393,9 @@ export default class Player extends Character {
      * the client only tells where each walk ends.
      */
     private walkTo(x: number, y: number): boolean {
+        // What the walk under way went through counts, before it is forgotten.
+        this.checkPlaces();
+
         const now = performance.now();
         const search = this.server.map.findPath(this.travel.estimate(now), { x, y }, this.pathSearches.available(now));
 
@@ -397,6 +437,12 @@ export default class Player extends Character {
     /** Takes a hit from a mob. */
     receiveDamage(points: number): void {
         this.hitPoints -= points;
+        if(this.stored) {
+            const progress = this.stored.progress;
+
+            progress.damageTaken = Math.min(GOALS.damageTaken, progress.damageTaken + Math.max(0, points));
+            this.unlockCompletedCounts();
+        }
 
         if(this.hitPoints <= 0) {
             this.isDead = true;
@@ -422,9 +468,67 @@ export default class Player extends Character {
         this.isInvincible = false;
     }
 
+    /** Gives the character an achievement, unless it has it already, and tells its player. */
+    private unlock(id: number): void {
+        const progress = this.stored?.progress;
+
+        if(progress && !this.isReplaced && !progress.unlocked.includes(id)) {
+            progress.unlocked.push(id);
+            this.save();
+            this.server.pushToPlayer(this, new Messages.Achievement(id));
+        }
+    }
+
+    /** Gives the achievements for doing something a number of times, when the count is there. */
+    private unlockCompletedCounts(): void {
+        if(this.stored) {
+            for(const id of completedCounts(this.stored.progress)) {
+                this.unlock(id);
+            }
+        }
+    }
+
+    /** Gives the achievements for the places the player walked through since this was last called. */
+    checkPlaces(): void {
+        for(const tile of this.travel.takeReached(performance.now())) {
+            for(const id of achievementsForTile(tile.x, tile.y)) {
+                this.unlock(id);
+            }
+        }
+    }
+
+    /** Called by the world when the player killed a mob. */
+    recordKill(mobKind: number): void {
+        if(this.stored) {
+            countKill(this.stored.progress, mobKind);
+            this.unlockCompletedCounts();
+        }
+        if(mobKind === Entities.BOSS) {
+            this.unlock(Achievements.HERO);
+        }
+    }
+
+    /** Called by the world when a mob which was after the player gave up the chase. */
+    recordEscape(): void {
+        this.unlock(Achievements.COWARD);
+    }
+
     /** Takes an item off the ground and applies its effect. */
     private loot(item: Entity): void {
         const kind = item.kind;
+
+        if(isWeapon(kind)) {
+            this.unlock(Achievements.A_TRUE_WARRIOR);
+        } else if(isArmor(kind)) {
+            this.unlock(Achievements.FAT_LOOT);
+        } else if(kind === Entities.CAKE) {
+            this.unlock(Achievements.FOR_SCIENCE);
+        } else if(kind === Entities.FIREPOTION) {
+            this.unlock(Achievements.FOXY);
+        }
+        if(item instanceof Item && item.fighters && !item.fighters.includes(this.id)) {
+            this.unlock(Achievements.NINJA_LOOT);
+        }
 
         this.broadcast(item.despawn());
         this.server.removeEntity(item);
@@ -555,7 +659,10 @@ export default class Player extends Character {
         this.save();
     }
 
-    /** Writes down what the player keeps between two visits. It changes rarely: on new equipment or a checkpoint. */
+    /**
+     * Writes down what the player keeps between two visits: when its equipment
+     * or its checkpoint changes, when it gets an achievement, and when it leaves.
+     */
     private save(): void {
         if(this.stored && !this.isReplaced) {
             this.stored.armor = this.armor;

@@ -35,6 +35,8 @@ export default class Travel {
     /** The tiles of the walk, from the one it started on to the one it ends on. */
     private path: Position[] = [{ x: 0, y: 0 }];
     private startedAt = 0;
+    /** How many tiles of the walk takeReached() has given already. */
+    private taken = 0;
     // The box around the tiles of the walk.
     private left = 0;
     private right = 0;
@@ -44,12 +46,16 @@ export default class Travel {
     /** Places the player on a tile without walking there: spawning, going through a door. */
     reset(x: number, y: number): void {
         this.start([{ x, y }], 0);
+        // The player was not on this tile before.
+        this.taken = 0;
     }
 
     /** Starts a walk along the given tiles, the first of which is where the player is estimated to be. */
     start(path: Position[], now: number): void {
         this.path = path;
         this.startedAt = now;
+        // The walk starts on the tile the player is on, which it reached on the walk before.
+        this.taken = 1;
         this.left = Math.min(...path.map((tile) => tile.x));
         this.right = Math.max(...path.map((tile) => tile.x));
         this.top = Math.min(...path.map((tile) => tile.y));
@@ -70,6 +76,19 @@ export default class Travel {
         const walked = Math.floor((now - this.startedAt) / STEP_MS);
 
         return this.path[Math.max(0, Math.min(this.path.length - 1, walked))]!;
+    }
+
+    /**
+     * The tiles the player got to since this was last asked, in the order it
+     * walked them. Each tile of a walk is given once.
+     */
+    takeReached(now: number): Position[] {
+        const walked = Math.floor((now - this.startedAt) / STEP_MS);
+        const count = Math.max(0, Math.min(this.path.length - 1, walked)) + 1;
+        const tiles = this.path.slice(this.taken, count);
+
+        this.taken = Math.max(this.taken, count);
+        return tiles;
     }
 
     /** Whether the player can be at the end of its walk by now. */

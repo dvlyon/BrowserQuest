@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,6 +7,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import Types from '../shared/src/gametypes.ts';
 import CharacterStore, { IN_MEMORY } from '../server/src/characters.ts';
+import { Achievements } from '../shared/src/achievements.ts';
+
+const NO_PROGRESS = { unlocked: [], ratKills: 0, skeletonKills: 0, kills: 0, damageTaken: 0, revives: 0 };
 
 const E = Types.Entities;
 
@@ -28,7 +32,8 @@ describe('character store', () => {
         const { character, token } = store.create('alice');
 
         assert.deepEqual({ ...character, id: undefined },
-                         { id: undefined, name: 'alice', armor: E.CLOTHARMOR, weapon: E.SWORD1, checkpoint: null });
+                         { id: undefined, name: 'alice', armor: E.CLOTHARMOR, weapon: E.SWORD1, checkpoint: null,
+                           progress: NO_PROGRESS });
         assert.deepEqual(store.find(token), character);
         store.close();
     });
@@ -51,6 +56,8 @@ describe('character store', () => {
         character.armor = E.PLATEARMOR;
         character.weapon = E.AXE;
         character.checkpoint = 8;
+        character.progress = { unlocked: [Achievements.FAT_LOOT, Achievements.HERO], ratKills: 3, skeletonKills: 10,
+                               kills: 42, damageTaken: 1234, revives: 2 };
         store.save(character);
         store.close();
 
@@ -82,6 +89,66 @@ describe('character store', () => {
 
         assert.equal(found.armor, E.CLOTHARMOR);
         assert.equal(found.weapon, E.SWORD1);
+        store.close();
+    });
+
+    test('achievements which no longer exist are dropped, and counts are kept within their goal', () => {
+        const store = new CharacterStore(filepath);
+        const { character, token } = store.create('alice');
+
+        store.save({ ...character, progress: { unlocked: [Achievements.COWARD, 999, Achievements.COWARD, 'x'],
+                                               ratKills: 50, skeletonKills: -4, kills: 7, damageTaken: 99999,
+                                               revives: 5 } });
+        assert.deepEqual(store.find(token).progress,
+                         { unlocked: [Achievements.COWARD], ratKills: 10, skeletonKills: 0, kills: 7,
+                           damageTaken: 5000, revives: 5 });
+        store.close();
+
+        // A list which is not one at all.
+        const db = new DatabaseSync(filepath);
+        db.exec("UPDATE characters SET achievements = 'nonsense'");
+        db.close();
+
+        const reopened = new CharacterStore(filepath);
+        assert.deepEqual(reopened.find(token).progress.unlocked, []);
+        reopened.close();
+    });
+
+    test('a file from before the server kept achievements is brought up to date, characters included', () => {
+        const plain = filepath.replace('data' + path.sep, '');
+        const db = new DatabaseSync(plain);
+
+        // Schema 1, as the server first wrote it.
+        db.exec(`
+            CREATE TABLE characters (
+                id INTEGER PRIMARY KEY,
+                token_hash TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                armor INTEGER NOT NULL,
+                weapon INTEGER NOT NULL,
+                checkpoint INTEGER,
+                created_at INTEGER NOT NULL,
+                seen_at INTEGER NOT NULL
+            ) STRICT;
+            PRAGMA user_version = 1;
+        `);
+        db.prepare('INSERT INTO characters (token_hash, name, armor, weapon, checkpoint, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(crypto.createHash('sha256').update('old-token').digest('hex'), 'veteran', E.PLATEARMOR, E.AXE, 3, 1, 1);
+        db.close();
+
+        let store = new CharacterStore(plain);
+        const veteran = store.find('old-token');
+
+        assert.deepEqual({ ...veteran, id: undefined },
+                         { id: undefined, name: 'veteran', armor: E.PLATEARMOR, weapon: E.AXE, checkpoint: 3,
+                           progress: NO_PROGRESS });
+        veteran.progress.unlocked.push(Achievements.HUNTER);
+        store.save(veteran);
+        store.close();
+
+        // Opening it again changes nothing more.
+        store = new CharacterStore(plain);
+        assert.deepEqual(store.find('old-token').progress.unlocked, [Achievements.HUNTER]);
         store.close();
     });
 

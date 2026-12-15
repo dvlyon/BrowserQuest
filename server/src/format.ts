@@ -14,7 +14,8 @@ const formats: Record<number, ('n' | 's')[]> = {
     [Messages.TELEPORT]: ['n', 'n'],
     [Messages.ZONE]: [],
     [Messages.OPEN]: ['n'],
-    [Messages.CHECK]: ['n']
+    [Messages.CHECK]: ['n'],
+    [Messages.TALK]: ['n']
 };
 
 const isNumber = (value: unknown): boolean => typeof value === 'number';

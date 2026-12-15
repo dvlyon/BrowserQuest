@@ -66,26 +66,6 @@ export function registerPlayerEvents(game: Game): void {
             }
         });
     
-        if((game.player!.gridX <= 85 && game.player!.gridY <= 179 && game.player!.gridY > 178) || (game.player!.gridX <= 85 && game.player!.gridY <= 266 && game.player!.gridY > 265)) {
-            game.tryUnlockingAchievement("INTO_THE_WILD");
-        }
-        
-        if(game.player!.gridX <= 85 && game.player!.gridY <= 293 && game.player!.gridY > 292) {
-            game.tryUnlockingAchievement("AT_WORLDS_END");
-        }
-        
-        if(game.player!.gridX <= 85 && game.player!.gridY <= 100 && game.player!.gridY > 99) {
-            game.tryUnlockingAchievement("NO_MANS_LAND");
-        }
-        
-        if(game.player!.gridX <= 85 && game.player!.gridY <= 51 && game.player!.gridY > 50) {
-            game.tryUnlockingAchievement("HOT_SPOT");
-        }
-        
-        if(game.player!.gridX <= 27 && game.player!.gridY <= 123 && game.player!.gridY > 112) {
-            game.tryUnlockingAchievement("TOMB_RAIDER");
-        }
-    
         game.updatePlayerCheckpoint();
     
         if(!game.player!.isDead) {
@@ -108,21 +88,8 @@ export function registerPlayerEvents(game: Game): void {
                 game.client.sendLoot(item); // Notify the server that this item has been looted
                 game.removeItem(item);
                 game.showNotification(item.getLootMessage()!);
-            
-                if(item.type === "armor") {
-                    game.tryUnlockingAchievement("FAT_LOOT");
-                }
-                
-                if(item.type === "weapon") {
-                    game.tryUnlockingAchievement("A_TRUE_WARRIOR");
-                }
-
-                if(item.kind === Types.Entities.CAKE) {
-                    game.tryUnlockingAchievement("FOR_SCIENCE");
-                }
                 
                 if(item.kind === Types.Entities.FIREPOTION) {
-                    game.tryUnlockingAchievement("FOXY");
                     game.audioManager.playSound("firefox");
                 }
             
@@ -130,10 +97,6 @@ export function registerPlayerEvents(game: Game): void {
                     game.audioManager.playSound("heal");
                 } else {
                     game.audioManager.playSound("loot");
-                }
-                
-                if(item.wasDropped && !item.playersInvolved?.includes(game.playerId)) {
-                    game.tryUnlockingAchievement("NINJA_LOOT");
                 }
             } catch(e) {
                 if(e instanceof Exceptions.LootException) {
@@ -165,18 +128,12 @@ export function registerPlayerEvents(game: Game): void {
                     game.zoning.resetZone();
                 }
             }
-            
-            if(Object.keys(game.player!.attackers).length > 0) {
-                setTimeout(() => { game.tryUnlockingAchievement("COWARD"); }, 500);
-            }
             game.player!.forEachAttacker((attacker) => {
                 attacker.disengage();
                 attacker.idle();
             });
         
             game.updatePlateauMode();
-            
-            game.checkUndergroundAchievement();
             
             if(game.renderer.mobile || game.renderer.tablet) {
                 // When rendering with dirty rects, clear the whole screen when entering a door.
